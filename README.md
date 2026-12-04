@@ -15,7 +15,8 @@ Al pulsar **Buscar aldeas**, la seed y las coordenadas X/Z se envían a `api.min
 1. Escribe la seed de Minecraft y las coordenadas X/Z desde las que quieres buscar (por defecto, el origen).
 2. Ajusta el radio en bloques (300 por defecto) y pulsa **Buscar aldeas**.
 3. Selecciona una aldea para abrir Chunkbase centrado en sus coordenadas o para copiar el comando `/tp @s X 100 Z`.
-4. **Copiar seed** copia la seed introducida. Comprueba la aldea y si tiene herrería dentro del juego.
+4. **Exportar CSV** guarda las aldeas con la seed, el centro de búsqueda, el radio, las coordenadas y la distancia calculada.
+5. **Copiar seed** copia la seed introducida. Comprueba la aldea y si tiene herrería dentro del juego.
 
 El radio se filtra en bloques dentro de la aplicación; SeedFinder recibe el radio redondeado hacia arriba a chunks (16 bloques) y la app descarta los resultados fuera del radio exacto.
 
@@ -40,6 +41,13 @@ sudo apt remove bedrock-seed-explorer
 ```
 
 El paquete es para Linux de 64 bits (amd64). Para construirlo desde el código se necesita Python 3.10+, Tkinter, PyInstaller, Pillow y `dpkg-deb`; ejecuta `bash tools/build_linux_deb.sh`.
+
+## Versión beta
+
+La versión preliminar `1.1.0-beta.1` añade exportación CSV. Al ser beta, puede contener errores; pruébala en una copia de tus datos. Descargas:
+
+- [Instalador beta para Windows](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/BedrockSeedExplorer-Setup.exe)
+- [Paquete beta Debian/Ubuntu amd64](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb)
 
 ## SeedFinder
 

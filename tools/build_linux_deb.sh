@@ -23,4 +23,4 @@ chmod 755 "$APP_ROOT/DEBIAN"
 
 mkdir -p dist
 dpkg-deb --build --root-owner-group "$APP_ROOT" \
-  dist/bedrock-seed-explorer_1.0.0_amd64.deb
+  dist/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import math
 import os
@@ -8,8 +9,8 @@ import sys
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
-from typing import TypedDict
+from tkinter import filedialog, messagebox, ttk
+from typing import TextIO, TypedDict
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -147,6 +148,34 @@ def filter_villages_by_radius(
     )
 
 
+def write_villages_csv(
+    output: TextIO,
+    seed: int,
+    center_x: int,
+    center_z: int,
+    radius_blocks: int,
+    villages: list[VillageResult],
+) -> None:
+    columns = (
+        "seed", "reference_x", "reference_z", "radius_blocks",
+        "structure", "x", "z", "distance_blocks",
+    )
+    writer = csv.DictWriter(output, fieldnames=columns)
+    writer.writeheader()
+    for village in villages:
+        distance = math.hypot(village["x"] - center_x, village["z"] - center_z)
+        writer.writerow({
+            "seed": seed,
+            "reference_x": center_x,
+            "reference_z": center_z,
+            "radius_blocks": radius_blocks,
+            "structure": village["name"],
+            "x": village["x"],
+            "z": village["z"],
+            "distance_blocks": f"{distance:.1f}",
+        })
+
+
 class SeedExplorer(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
@@ -156,6 +185,7 @@ class SeedExplorer(tk.Tk):
         self.configure(bg=NAVY)
         self.logo: tk.PhotoImage | None = None
         self._scan_queue: queue.Queue[tuple[str, object]] = queue.Queue()
+        self._last_scan: tuple[int, int, int, int, list[VillageResult]] | None = None
         self._set_app_icon()
         self._build_ui()
         self.after(100, self._poll_scan_queue)
@@ -255,6 +285,8 @@ class SeedExplorer(tk.Tk):
                    command=self.copy_seed).pack(side="left", padx=(10, 0))
         ttk.Button(buttons, text="⌘  Copiar /tp", style="Secondary.TButton",
                    command=self.copy_teleport).pack(side="left", padx=(10, 0))
+        ttk.Button(buttons, text="⇩  Exportar CSV", style="Secondary.TButton",
+                   command=self.export_csv).pack(side="left", padx=(10, 0))
 
         results = ttk.LabelFrame(self, text="  RESULTADOS DE SEEDFINDER  ", padding=(16, 12))
         results.pack(fill="both", expand=True, padx=24, pady=(0, 12))
@@ -317,6 +349,7 @@ class SeedExplorer(tk.Tk):
             return
         seed, x, z, radius = values
         self.scan_button.configure(state="disabled")
+        self._last_scan = None
         self.results_tree.delete(*self.results_tree.get_children())
         self.scan_status.set("Consultando SeedFinder… La seed y las coordenadas se envían a su API.")
 
@@ -344,6 +377,7 @@ class SeedExplorer(tk.Tk):
             messagebox.showerror("Error de SeedFinder", str(payload), parent=self)
         else:
             villages, seed, x, z, radius = payload
+            self._last_scan = (seed, x, z, radius, villages)
             self.results_tree.delete(*self.results_tree.get_children())
             for village in villages:
                 distance = math.sqrt((village["x"] - x) ** 2 + (village["z"] - z) ** 2)
@@ -361,6 +395,36 @@ class SeedExplorer(tk.Tk):
                     f"SeedFinder no encontró aldeas dentro de {radius} bloques de X={x}, Z={z}."
                 )
         self.after(100, self._poll_scan_queue)
+
+    def export_csv(self) -> None:
+        if self._last_scan is None:
+            messagebox.showwarning(
+                "Sin resultados",
+                "Primero realiza una búsqueda de aldeas para exportar sus resultados.",
+                parent=self,
+            )
+            return
+        seed, x, z, radius, villages = self._last_scan
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="Exportar resultados de aldeas",
+            initialfile=f"bedrock-seed-{seed}.csv",
+            defaultextension=".csv",
+            filetypes=(("Archivo CSV", "*.csv"),),
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as output:
+                write_villages_csv(output, seed, x, z, radius, villages)
+        except OSError as exc:
+            messagebox.showerror(
+                "No se pudo exportar",
+                f"No se pudo guardar el archivo CSV:\n{exc}",
+                parent=self,
+            )
+            return
+        messagebox.showinfo("Exportación completa", f"Resultados guardados en:\n{path}", parent=self)
 
     def _selected_coordinates(self) -> tuple[int, int] | None:
         selection = self.results_tree.selection()

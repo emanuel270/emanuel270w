@@ -1,6 +1,6 @@
 import json
 import unittest
-from io import BytesIO
+from io import BytesIO, StringIO
 from urllib.error import URLError
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -15,6 +15,7 @@ from app import (
     filter_villages_by_radius,
     parse_map_inputs,
     parse_seedfinder_results,
+    write_villages_csv,
 )
 
 
@@ -110,6 +111,25 @@ class SeedFinderTests(unittest.TestCase):
             [village["x"] for village in filter_villages_by_radius(villages, 0, 0, 100)],
             [30, 60],
         )
+
+    def test_csv_export_includes_scan_metadata_coordinates_and_exact_distance(self):
+        output = StringIO()
+        write_villages_csv(
+            output,
+            seed=1234,
+            center_x=0,
+            center_z=0,
+            radius_blocks=300,
+            villages=[{"name": "village", "x": 30, "z": 40, "distance": 3.1}],
+        )
+        self.assertEqual(
+            output.getvalue().splitlines(),
+            [
+                "seed,reference_x,reference_z,radius_blocks,structure,x,z,distance_blocks",
+                "1234,0,0,300,village,30,40,50.0",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
