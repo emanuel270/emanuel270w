@@ -1,22 +1,41 @@
 from __future__ import annotations
 
+import json
+import math
 import os
+import queue
 import sys
+import threading
 import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
-
+from typing import TypedDict
+from urllib.error import HTTPError
 from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 APP_TITLE = "Bedrock Seed Explorer"
 NAVY = "#111827"
 PANEL = "#172235"
 CHUNKBASE_SEED_MAP_URL = "https://www.chunkbase.com/apps/seed-map"
+SEEDFINDER_API_URL = "https://api.mineseedfinder.com/scan/bedrock"
 WEBSITE_URL = "https://emanuel270.github.io/"
 WEBSITE_REPOSITORY_URL = "https://github.com/emanuel270/emanuel270.github.io"
 YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig"
 MIN_SEED = -(1 << 63)
 MAX_SEED = (1 << 63) - 1
+MAX_RADIUS_BLOCKS = 4096
+
+
+class SeedFinderError(Exception):
+    """A user-displayable error returned while querying SeedFinder."""
+
+
+class VillageResult(TypedDict):
+    name: str
+    x: int
+    z: int
+    distance: int | float
 
 
 def build_chunkbase_url(seed: int, x: int = 0, z: int = 0) -> str:
@@ -43,16 +62,103 @@ def parse_map_inputs(seed_text: str, x_text: str, z_text: str) -> tuple[int, int
     return seed, x, z
 
 
+def build_seedfinder_url(seed: int, x: int, z: int, radius_blocks: int) -> str:
+    """Build a Bedrock village scan request; SeedFinder measures radius in chunks."""
+    radius_chunks = math.ceil(radius_blocks / 16)
+    params = urlencode({
+        "seed": str(seed),
+        "x": str(x),
+        "z": str(z),
+        "radius": str(radius_chunks),
+        "max": "100",
+        "types": "5",
+    })
+    return f"{SEEDFINDER_API_URL}?{params}"
+
+
+def parse_seedfinder_results(payload: object) -> list[VillageResult]:
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise SeedFinderError("El API devolvió una respuesta con un formato inesperado.")
+
+    results: list[VillageResult] = []
+    for item in payload["results"]:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not isinstance(item.get("x"), int)
+            or isinstance(item.get("x"), bool)
+            or not isinstance(item.get("z"), int)
+            or isinstance(item.get("z"), bool)
+            or not isinstance(item.get("distance"), (int, float))
+            or isinstance(item.get("distance"), bool)
+        ):
+            raise SeedFinderError("El API devolvió una ubicación de aldea inválida.")
+        results.append({
+            "name": item["name"],
+            "x": item["x"],
+            "z": item["z"],
+            "distance": item["distance"],
+        })
+    return results
+
+
+def fetch_bedrock_villages(
+    seed: int,
+    x: int,
+    z: int,
+    radius_blocks: int,
+) -> list[VillageResult]:
+    request = Request(
+        build_seedfinder_url(seed, x, z, radius_blocks),
+        headers={"User-Agent": "BedrockSeedExplorer/1.1"},
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            data = response.read(1_000_001)
+    except HTTPError as exc:
+        raise SeedFinderError(f"SeedFinder respondió con el error HTTP {exc.code}.") from exc
+    except OSError as exc:
+        reason = getattr(exc, "reason", str(exc))
+        raise SeedFinderError(f"No se pudo conectar con SeedFinder: {reason}") from exc
+
+    if len(data) > 1_000_000:
+        raise SeedFinderError("La respuesta de SeedFinder supera el tamaño permitido.")
+    try:
+        payload = json.loads(data)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SeedFinderError("SeedFinder devolvió JSON inválido.") from exc
+    return parse_seedfinder_results(payload)
+
+
+def filter_villages_by_radius(
+    villages: list[VillageResult],
+    x: int,
+    z: int,
+    radius_blocks: int,
+) -> list[VillageResult]:
+    radius_squared = radius_blocks * radius_blocks
+    nearby = [
+        village for village in villages
+        if (village["x"] - x) ** 2 + (village["z"] - z) ** 2 <= radius_squared
+    ]
+    return sorted(
+        nearby,
+        key=lambda village: (village["x"] - x) ** 2 + (village["z"] - z) ** 2,
+    )
+
+
 class SeedExplorer(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(APP_TITLE)
-        self.geometry("900x650")
-        self.minsize(720, 580)
+        self.geometry("1000x760")
+        self.minsize(820, 650)
         self.configure(bg=NAVY)
         self.logo: tk.PhotoImage | None = None
+        self._scan_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._set_app_icon()
         self._build_ui()
+        self.after(100, self._poll_scan_queue)
 
     @staticmethod
     def _asset_path(relative_path: str) -> str:
@@ -104,28 +210,30 @@ class SeedExplorer(tk.Tk):
         title_block.pack(side="left", fill="y")
         ttk.Label(title_block, text="BEDROCK SEED EXPLORER",
                   font=("Segoe UI", 19, "bold"), foreground="#f8fafc").pack(anchor="w", pady=(5, 0))
-        ttk.Label(title_block, text="Explora el mapa real de tu seed Bedrock",
+        ttk.Label(title_block, text="Escanea aldeas Bedrock con SeedFinder",
                   foreground="#94a3b8").pack(anchor="w", pady=(3, 0))
-        ttk.Label(header, text="MAPA REAL · CHUNKBASE", foreground="#a7f3d0",
+        ttk.Label(header, text="SEEDFINDER · BEDROCK", foreground="#a7f3d0",
                   background="#12352f", padding=(12, 8),
                   font=("Segoe UI Semibold", 9)).pack(side="right", pady=12)
 
-        card = ttk.LabelFrame(self, text="  ABRIR MAPA DE BEDROCK  ", padding=(20, 18))
+        card = ttk.LabelFrame(self, text="  BUSCAR ALDEAS CERCANAS  ", padding=(20, 18))
         card.pack(fill="x", padx=24, pady=(8, 14))
         ttk.Label(
             card,
-            text="Escribe una seed y, opcionalmente, una posición inicial. "
-                 "El mapa se abre en Chunkbase con Bedrock seleccionado.",
+            text="SeedFinder consulta la ubicación de aldeas para la seed introducida. "
+                 "La consulta se realiza en su API externa; no busca seeds aleatorias.",
             wraplength=800, foreground="#cbd5e1",
-        ).grid(row=0, column=0, columnspan=6, sticky="w", pady=(0, 16))
+        ).grid(row=0, column=0, columnspan=8, sticky="w", pady=(0, 16))
 
         self.seed_var = tk.StringVar()
         self.x_var = tk.StringVar(value="0")
         self.z_var = tk.StringVar(value="0")
+        self.radius_var = tk.StringVar(value="300")
         for column, label, variable, width in (
             (0, "Seed de Minecraft", self.seed_var, 29),
-            (2, "X inicial", self.x_var, 12),
-            (4, "Z inicial", self.z_var, 12),
+            (2, "X de referencia", self.x_var, 12),
+            (4, "Z de referencia", self.z_var, 12),
+            (6, "Radio (bloques)", self.radius_var, 14),
         ):
             ttk.Label(card, text=label).grid(row=1, column=column, sticky="w", padx=(0, 8))
             entry = ttk.Entry(card, textvariable=variable, width=width)
@@ -133,38 +241,44 @@ class SeedExplorer(tk.Tk):
             if column == 0:
                 self.seed_entry = entry
         card.columnconfigure(0, weight=1)
-        card.columnconfigure(2, weight=0)
-        card.columnconfigure(4, weight=0)
+        for column in (2, 4, 6):
+            card.columnconfigure(column, weight=0)
 
         buttons = ttk.Frame(card)
-        buttons.grid(row=3, column=0, columnspan=6, sticky="w", pady=(20, 0))
-        ttk.Button(buttons, text="↗  Abrir mapa real", style="Primary.TButton",
+        buttons.grid(row=3, column=0, columnspan=8, sticky="w", pady=(20, 0))
+        self.scan_button = ttk.Button(buttons, text="⌕  Buscar aldeas",
+                                      style="Primary.TButton", command=self.scan_villages)
+        self.scan_button.pack(side="left")
+        ttk.Button(buttons, text="↗  Abrir mapa", style="Secondary.TButton",
                    command=self.open_map).pack(side="left")
         ttk.Button(buttons, text="▣  Copiar seed", style="Secondary.TButton",
                    command=self.copy_seed).pack(side="left", padx=(10, 0))
         ttk.Button(buttons, text="⌘  Copiar /tp", style="Secondary.TButton",
                    command=self.copy_teleport).pack(side="left", padx=(10, 0))
 
-        info = ttk.LabelFrame(self, text="  QUÉ HACE ESTA APLICACIÓN  ", padding=(20, 16))
-        info.pack(fill="both", expand=True, padx=24, pady=(0, 14))
-        facts = (
-            ("01", "Mapa generado por Chunkbase",
-             "El mapa y las ubicaciones los proporciona Chunkbase; esta app no inventa aldeas ni biomas."),
-            ("02", "Confirma la versión del juego",
-             "Comprueba la versión Bedrock que muestra Chunkbase y compárala con la de tu mundo."),
-            ("03", "Herrerías",
-             "El mapa puede señalar aldeas, pero no confirma si una aldea contiene una herrería. "
-             "Verifícalo explorándola en Minecraft."),
+        results = ttk.LabelFrame(self, text="  RESULTADOS DE SEEDFINDER  ", padding=(16, 12))
+        results.pack(fill="both", expand=True, padx=24, pady=(0, 12))
+        self.results_tree = ttk.Treeview(
+            results, columns=("name", "x", "z", "distance"), show="headings", height=8,
         )
-        for index, (number, title, detail) in enumerate(facts):
-            row = index * 2
-            ttk.Label(info, text=number, foreground="#34d399",
-                      font=("Segoe UI Semibold", 12)).grid(row=row, column=0, sticky="nw", padx=(0, 14))
-            ttk.Label(info, text=title, foreground="#f8fafc",
-                      font=("Segoe UI Semibold", 10)).grid(row=row, column=1, sticky="w")
-            ttk.Label(info, text=detail, foreground="#94a3b8",
-                      wraplength=740).grid(row=row + 1, column=1, sticky="w", pady=(2, 12))
-        info.columnconfigure(1, weight=1)
+        self.results_tree.heading("name", text="Estructura")
+        self.results_tree.heading("x", text="X")
+        self.results_tree.heading("z", text="Z")
+        self.results_tree.heading("distance", text="Distancia")
+        self.results_tree.column("name", width=220, anchor="w")
+        self.results_tree.column("x", width=120, anchor="center")
+        self.results_tree.column("z", width=120, anchor="center")
+        self.results_tree.column("distance", width=150, anchor="center")
+        scrollbar = ttk.Scrollbar(results, orient="vertical", command=self.results_tree.yview)
+        self.results_tree.configure(yscrollcommand=scrollbar.set)
+        self.results_tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        self.results_tree.bind("<Double-1>", lambda _event: self.open_map())
+        self.scan_status = tk.StringVar(
+            value="Introduce una seed y pulsa «Buscar aldeas». La API no identifica herrerías."
+        )
+        ttk.Label(self, textvariable=self.scan_status, foreground="#94a3b8",
+                  wraplength=900).pack(fill="x", padx=26, pady=(0, 8))
 
         footer = ttk.Frame(self, padding=(18, 0, 18, 12))
         footer.pack(fill="x")
@@ -175,9 +289,85 @@ class SeedExplorer(tk.Tk):
         ):
             ttk.Button(footer, text=f"↗ {label}", style="Link.TButton",
                        command=lambda target=url: webbrowser.open_new_tab(target)).pack(side="left")
-        ttk.Label(footer, text="La verificación de estructuras ocurre en el servicio externo.",
+        ttk.Label(footer, text="SeedFinder API · consulta externa",
                   foreground="#64748b").pack(side="right")
         self.seed_entry.focus_set()
+
+    def _get_scan_inputs(self) -> tuple[int, int, int, int] | None:
+        values = self._get_inputs()
+        if values is None:
+            return None
+        try:
+            radius = int(self.radius_var.get().strip())
+        except ValueError:
+            messagebox.showerror("Revisa el radio", "El radio debe ser un número entero.", parent=self)
+            return None
+        if not 1 <= radius <= MAX_RADIUS_BLOCKS:
+            messagebox.showerror(
+                "Revisa el radio",
+                f"El radio debe estar entre 1 y {MAX_RADIUS_BLOCKS} bloques.",
+                parent=self,
+            )
+            return None
+        return (*values, radius)
+
+    def scan_villages(self) -> None:
+        values = self._get_scan_inputs()
+        if values is None:
+            return
+        seed, x, z, radius = values
+        self.scan_button.configure(state="disabled")
+        self.results_tree.delete(*self.results_tree.get_children())
+        self.scan_status.set("Consultando SeedFinder… La seed y las coordenadas se envían a su API.")
+
+        def worker() -> None:
+            try:
+                villages = fetch_bedrock_villages(seed, x, z, radius)
+                nearby = filter_villages_by_radius(villages, x, z, radius)
+            except SeedFinderError as exc:
+                self._scan_queue.put(("error", str(exc)))
+            else:
+                self._scan_queue.put(("success", (nearby, seed, x, z, radius)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _poll_scan_queue(self) -> None:
+        try:
+            outcome, payload = self._scan_queue.get_nowait()
+        except queue.Empty:
+            self.after(100, self._poll_scan_queue)
+            return
+
+        self.scan_button.configure(state="normal")
+        if outcome == "error":
+            self.scan_status.set(f"Error al consultar SeedFinder: {payload}")
+            messagebox.showerror("Error de SeedFinder", str(payload), parent=self)
+        else:
+            villages, seed, x, z, radius = payload
+            self.results_tree.delete(*self.results_tree.get_children())
+            for village in villages:
+                distance = math.sqrt((village["x"] - x) ** 2 + (village["z"] - z) ** 2)
+                self.results_tree.insert(
+                    "", "end",
+                    values=(village["name"], village["x"], village["z"], f"{distance:.1f} bloques"),
+                )
+            if villages:
+                self.scan_status.set(
+                    f"{len(villages)} aldea(s) dentro de {radius} bloques de X={x}, Z={z}. "
+                    "La estructura interna no se verifica."
+                )
+            else:
+                self.scan_status.set(
+                    f"SeedFinder no encontró aldeas dentro de {radius} bloques de X={x}, Z={z}."
+                )
+        self.after(100, self._poll_scan_queue)
+
+    def _selected_coordinates(self) -> tuple[int, int] | None:
+        selection = self.results_tree.selection()
+        if not selection:
+            return None
+        values = self.results_tree.item(selection[0], "values")
+        return int(values[1]), int(values[2])
 
     def _get_inputs(self) -> tuple[int, int, int] | None:
         try:
@@ -191,6 +381,9 @@ class SeedExplorer(tk.Tk):
         if values is None:
             return
         seed, x, z = values
+        selected = self._selected_coordinates()
+        if selected is not None:
+            x, z = selected
         url = build_chunkbase_url(seed, x, z)
         if not webbrowser.open_new_tab(url):
             messagebox.showerror(
@@ -214,6 +407,9 @@ class SeedExplorer(tk.Tk):
         if values is None:
             return
         _seed, x, z = values
+        selected = self._selected_coordinates()
+        if selected is not None:
+            x, z = selected
         command = f"/tp @s {x} 100 {z}"
         self.clipboard_clear()
         self.clipboard_append(command)

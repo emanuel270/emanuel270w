@@ -1,37 +1,36 @@
 # Bedrock Seed Explorer
 
-Aplicación de escritorio para Windows y Linux que abre el mapa de semillas de Chunkbase con Bedrock seleccionado. La app no inventa ubicaciones ni simula biomas: los datos cartográficos se muestran en el servicio externo.
+Aplicación de escritorio para Windows y Linux que consulta aldeas Bedrock mediante el motor de estructuras de [SeedFinder](https://github.com/zebedelu/SeedFinder) y su API pública. También permite abrir el mapa de Chunkbase en el navegador.
 
 ## Alcance y exactitud
 
-El repositorio no incluye un motor local verificado que reproduzca la generación de mundo de Minecraft Bedrock 1.21+. Por ejemplo, el proyecto público [MC-SeedFinder](https://github.com/doublegate/MC-SeedFinder) documenta que la generación de mundo Bedrock no está implementada. Por ello, esta app elimina las coincidencias y el terreno sintéticos y usa Chunkbase para mostrar el mapa real disponible allí.
+SeedFinder calcula ubicaciones de estructuras para una seed conocida; la aplicación **no busca seeds aleatorias** ni encuentra semillas a partir de una herrería. La API ofrece soporte de estructuras para Bedrock 1.18 y posteriores, pero la respuesta no incluye la versión exacta del juego ni las características internas de una aldea.
 
-Chunkbase proporciona el mapa, sus datos y sus versiones compatibles. La disponibilidad de estructuras depende de su cobertura y de que se seleccione la versión correcta. El mapa puede mostrar aldeas, pero no verifica los edificios internos ni garantiza una herrería. Confirma la aldea dentro de Minecraft antes de confiar en ella.
+El servicio devuelve aldeas y coordenadas X/Z, no edificios internos. Por ello no puede confirmar si una aldea tiene herrería. Compruébalo dentro de Minecraft antes de confiar en una ubicación. El mapa de Chunkbase es otro servicio externo y puede tener cobertura o versiones distintas.
 
-La app no busca automáticamente entre todas las seeds ni asegura hallar una aldea con herrería: permite introducir una seed, abre el mapa externo en el navegador predeterminado y copia la seed o un comando `/tp` para las coordenadas que indiques.
+Al pulsar **Buscar aldeas**, la seed y las coordenadas X/Z se envían a `api.mineseedfinder.com`. La app necesita internet; la API alojada está sujeta a disponibilidad y límites de uso. La implementación consume la API y no redistribuye código del motor.
 
 ## Usar la app
 
-1. Abre Bedrock Seed Explorer.
-2. Escribe la seed de tu mundo y, si quieres, unas coordenadas iniciales X/Z.
-3. Pulsa **Abrir mapa real**. Chunkbase se abrirá en el navegador con **Bedrock** y **Overworld** seleccionados.
-4. Comprueba en Chunkbase la versión del mundo y las estructuras señaladas. Verifica una posible herrería explorando la aldea en el juego.
-5. **Copiar seed** copia la seed introducida. **Copiar /tp** copia `/tp @s X 100 Z` usando las coordenadas introducidas; no son coordenadas descubiertas por la app.
+1. Escribe la seed de Minecraft y las coordenadas X/Z desde las que quieres buscar (por defecto, el origen).
+2. Ajusta el radio en bloques (300 por defecto) y pulsa **Buscar aldeas**.
+3. Selecciona una aldea para abrir Chunkbase centrado en sus coordenadas o para copiar el comando `/tp @s X 100 Z`.
+4. **Copiar seed** copia la seed introducida. Comprueba la aldea y si tiene herrería dentro del juego.
 
-Se necesita conexión a internet y un navegador predeterminado para consultar Chunkbase.
+El radio se filtra en bloques dentro de la aplicación; SeedFinder recibe el radio redondeado hacia arriba a chunks (16 bloques) y la app descarta los resultados fuera del radio exacto.
 
 ## Instalar en Windows 10/11
 
-Descarga `BedrockSeedExplorer-Setup.exe` desde [GitHub Releases](https://github.com/emanuel270/emanuel270w/releases), ejecútalo y sigue el asistente. Añade el acceso de la app al menú Inicio y permite crear uno en el escritorio.
+Descarga [BedrockSeedExplorer-Setup.exe de la versión 1.0.0](https://github.com/emanuel270/emanuel270w/releases/download/v1.0.0/BedrockSeedExplorer-Setup.exe), ejecútalo y sigue el asistente. Añade el acceso de la app al menú Inicio y permite crear uno en el escritorio.
 
 Para compilar en Windows, instala Python 3.10+ de 64 bits e [Inno Setup 6](https://jrsoftware.org/isdl.php), luego ejecuta `build_windows.bat`. El instalador queda en `dist\BedrockSeedExplorer-Setup.exe`.
 
 ## Instalar en Debian/Ubuntu Linux
 
-Descarga `bedrock-seed-explorer_1.0.7_amd64.deb` desde [GitHub Releases](https://github.com/emanuel270/emanuel270w/releases) e instala con:
+Descarga [el paquete Debian amd64 de la versión 1.0.0](https://github.com/emanuel270/emanuel270w/releases/download/v1.0.0/bedrock-seed-explorer_1.0.0_amd64.deb) e instala con:
 
 ```bash
-sudo apt install ./bedrock-seed-explorer_1.0.7_amd64.deb
+sudo apt install ./bedrock-seed-explorer_1.0.0_amd64.deb
 ```
 
 La app aparecerá en el menú de aplicaciones. Para quitarla:
@@ -40,7 +39,13 @@ La app aparecerá en el menú de aplicaciones. Para quitarla:
 sudo apt remove bedrock-seed-explorer
 ```
 
-El paquete publicado es para Linux de 64 bits (amd64). Para construirlo desde el código se necesita Python 3.10+, Tkinter, PyInstaller, Pillow y `dpkg-deb`; ejecuta `bash tools/build_linux_deb.sh`.
+El paquete es para Linux de 64 bits (amd64). Para construirlo desde el código se necesita Python 3.10+, Tkinter, PyInstaller, Pillow y `dpkg-deb`; ejecuta `bash tools/build_linux_deb.sh`.
+
+## SeedFinder
+
+- Repositorio y licencia del motor: [zebedelu/SeedFinder (MIT)](https://github.com/zebedelu/SeedFinder).
+- API alojada: `https://api.mineseedfinder.com`.
+- Las coordenadas de las aldeas se calculan para la seed introducida; no se comprueba la generación de edificios internos como herrerías.
 
 ## Pruebas
 

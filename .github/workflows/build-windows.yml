@@ -82,7 +82,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BedrockSeedExplorer-Linux
-          path: dist/bedrock-seed-explorer_1.0.7_amd64.deb
+          path: dist/bedrock-seed-explorer_1.0.0_amd64.deb
           if-no-files-found: error
 
   publish-release:
@@ -101,11 +101,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          release_flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then release_flags+=(--prerelease); fi
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              "${release_flags[@]}" \
               --title "Bedrock Seed Explorer $GITHUB_REF_NAME" \
-              --notes "Windows and Linux desktop packages. The app opens Chunkbase's real Bedrock map; data and coverage are provided by Chunkbase."
+              --notes "Windows and Linux desktop packages. Bedrock village scans use the external SeedFinder API; Chunkbase opens in the browser."
           gh release upload "$GITHUB_REF_NAME" \
             dist/BedrockSeedExplorer-Setup.exe \
-            dist/bedrock-seed-explorer_1.0.7_amd64.deb \
+            dist/bedrock-seed-explorer_1.0.0_amd64.deb \
             --repo "$GITHUB_REPOSITORY" --clobber
