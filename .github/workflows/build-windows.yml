@@ -36,7 +36,7 @@ jobs:
         run: choco install innosetup --yes --no-progress
 
       - name: Build single-file application
-        run: pyinstaller --noconfirm --clean --onefile --windowed --icon=assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --name BedrockSeedExplorer app.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --collect-all webview --collect-all pythonnet --collect-all clr_loader --icon=assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --name BedrockSeedExplorer app.py
 
       - name: Build installer
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss'

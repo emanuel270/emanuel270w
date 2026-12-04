@@ -45,6 +45,31 @@ def build_chunkbase_url(seed: int, x: int, z: int) -> str:
     return f"{CHUNKBASE_SEED_MAP_URL}#{state}"
 
 
+def launch_chunkbase_webview(url: str) -> None:
+    """Run Chunkbase in its own WebView2 window, isolated from Tk's event loop."""
+    try:
+        import webview
+
+        webview.create_window(
+            "Chunkbase Seed Map · Bedrock",
+            url=url,
+            width=1280,
+            height=850,
+            min_size=(960, 640),
+        )
+        webview.start(gui="edgechromium")
+    except Exception as exc:
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror(
+            "No se pudo iniciar WebView2",
+            "Instala o actualiza Microsoft Edge WebView2 Runtime y vuelve a intentarlo.\n\n"
+            f"Detalle: {exc}",
+            parent=root,
+        )
+        root.destroy()
+
+
 class SeedExplorer(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
@@ -78,6 +103,7 @@ class SeedExplorer(tk.Tk):
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.drag_origin: tuple[int, int] | None = None
+        self.webview_processes: list[multiprocessing.Process] = []
 
         self._build_ui()
         self.after(100, self._poll_events)
@@ -218,7 +244,7 @@ class SeedExplorer(tk.Tk):
                                            style="Primary.TButton", command=self.show_teleport,
                                            state="disabled")
         self.minecraft_button.pack(side="left", padx=(8, 0))
-        self.chunkbase_button = ttk.Button(actions, text="↗  Ver en Chunkbase",
+        self.chunkbase_button = ttk.Button(actions, text="↗  Chunkbase WebView2",
                                            style="Viewer.TButton", command=self.open_chunkbase,
                                            state="disabled")
         self.chunkbase_button.pack(side="left", padx=(8, 0))
@@ -512,10 +538,19 @@ class SeedExplorer(tk.Tk):
         url = build_chunkbase_url(
             result["seed"], result["village_x"], result["village_z"]
         )
-        if not webbrowser.open(url):
-            messagebox.showerror("No se pudo abrir Chunkbase", "Abre este enlace manualmente:\n" + url)
+        self.webview_processes = [process for process in self.webview_processes if process.is_alive()]
+        process = multiprocessing.get_context("spawn").Process(
+            target=launch_chunkbase_webview,
+            args=(url,),
+            daemon=False,
+        )
+        try:
+            process.start()
+        except (OSError, RuntimeError) as exc:
+            messagebox.showerror("No se pudo abrir Chunkbase", str(exc))
             return
-        self.status_var.set("Seed y coordenadas abiertos en Chunkbase · verifica la aldea manualmente")
+        self.webview_processes.append(process)
+        self.status_var.set("Chunkbase abierto en su ventana · revisa la seed manualmente")
 
     def export_csv(self) -> None:
         if not self.results:
