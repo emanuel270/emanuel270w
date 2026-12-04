@@ -19,7 +19,7 @@ Tkinter forma parte de la distribución estándar de Python para Windows.
 
 ## Crear el instalador `.exe` en Windows 10/11
 
-La forma más sencilla en Windows es instalar Python 3.10+ de 64 bits y [Inno Setup 6](https://jrsoftware.org/isdl.php), y luego hacer doble clic en `build_windows.bat`. El script crea un entorno virtual, instala PyInstaller, empaqueta la aplicación y produce un instalador en `dist\BedrockSeedExplorer-Setup.exe`. El instalador añade un acceso al menú Inicio, permite crear uno en el escritorio y ofrece iniciar la app al terminar.
+La forma más sencilla en Windows es instalar Python 3.10+ de 64 bits y [Inno Setup 6](https://jrsoftware.org/isdl.php), y luego hacer doble clic en `build_windows.bat`. El script crea un entorno virtual, instala PyInstaller, empaqueta la app en un único ejecutable y produce el instalador `dist\BedrockSeedExplorer-Setup.exe`. Al terminar la instalación, se inicia la app directamente; también queda disponible desde un acceso en Inicio y, opcionalmente, desde el escritorio. No hace falta abrir la carpeta de instalación.
 
 También puedes compilar manualmente en Windows (PyInstaller no genera un ejecutable Windows al ejecutarse en Linux/macOS):
 
@@ -28,11 +28,11 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-pyinstaller --noconfirm --clean --onedir --windowed --name BedrockSeedExplorer app.py
+pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
 ```
 
-El instalador final queda en `dist\BedrockSeedExplorer-Setup.exe`. La carpeta `dist\BedrockSeedExplorer` contiene los archivos internos de la aplicación; distribuye el instalador, no esos archivos por separado.
+El instalador final queda en `dist\BedrockSeedExplorer-Setup.exe`. Distribuye ese instalador; tras instalar, usa el acceso directo en Inicio o escritorio para abrir la app.
 
 El workflow de GitHub Actions `.github/workflows/build-windows.yml` compila y publica el instalador como artefacto descargable en cada ejecución manual. Al publicar una etiqueta `v*`, también lo adjunta automáticamente al GitHub Release correspondiente.
 

@@ -32,8 +32,8 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
-      - name: Build application files
-        run: pyinstaller --noconfirm --clean --onedir --windowed --name BedrockSeedExplorer app.py
+      - name: Build single-file application
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
 
       - name: Build installer
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss'

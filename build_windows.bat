@@ -33,11 +33,10 @@ if errorlevel 1 goto failed
 python -m pip install -r requirements.txt
 if errorlevel 1 goto failed
 
-echo Building application files...
-pyinstaller --noconfirm --clean --onedir --windowed --name BedrockSeedExplorer app.py
+echo Building single-file application...
+pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
 if errorlevel 1 goto failed
 
-if exist "dist\BedrockSeedExplorer.exe" del /q "dist\BedrockSeedExplorer.exe"
 echo Packaging Windows installer...
 "%ISCC%" setup.iss
 if errorlevel 1 goto failed
