@@ -16,6 +16,10 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/FragrantResult186/cubiomes-bedrock.git
     GIT_TAG b790b76f54fdd3afd1cb99674eb3fea1923a1bd7
     GIT_SHALLOW TRUE
+    PATCH_COMMAND
+        "${CMAKE_COMMAND}"
+        "-DUPSTREAM_CMAKE=<SOURCE_DIR>/CMakeLists.txt"
+        -P "${CMAKE_CURRENT_LIST_DIR}/patch_cubiomes_cmake.cmake"
 )
 FetchContent_MakeAvailable(cubiomes_bedrock)
 
