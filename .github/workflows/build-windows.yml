@@ -29,11 +29,14 @@ jobs:
       - name: Run tests
         run: python -m unittest -v test_worldgen.py
 
+      - name: Generate application icon
+        run: python tools/make_icon.py
+
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
       - name: Build single-file application
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --icon=assets/app.ico --add-data "assets/app.ico;assets" --name BedrockSeedExplorer app.py
 
       - name: Build installer
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss'

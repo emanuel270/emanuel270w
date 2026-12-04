@@ -34,7 +34,9 @@ python -m pip install -r requirements.txt
 if errorlevel 1 goto failed
 
 echo Building single-file application...
-pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
+python tools\make_icon.py
+if errorlevel 1 goto failed
+pyinstaller --noconfirm --clean --onefile --windowed --icon=assets\app.ico --add-data "assets\app.ico;assets" --name BedrockSeedExplorer app.py
 if errorlevel 1 goto failed
 
 echo Packaging Windows installer...

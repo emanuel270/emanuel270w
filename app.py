@@ -5,6 +5,7 @@ import math
 import multiprocessing
 import os
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
@@ -17,6 +18,10 @@ from worldgen import MAX_SEED, MIN_SEED, search_batch, terrain_biome, terrain_he
 
 
 APP_TITLE = "Bedrock Seed Explorer — estimador"
+NAVY = "#111827"
+PANEL = "#172235"
+ACCENT = "#34d399"
+ACCENT_HOVER = "#6ee7b7"
 WEBSITE_URL = "https://emanuel270.github.io/"
 WEBSITE_REPOSITORY_URL = "https://github.com/emanuel270/emanuel270.github.io"
 YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig"
@@ -32,7 +37,13 @@ class SeedExplorer(tk.Tk):
         self.title(APP_TITLE)
         self.geometry("1280x790")
         self.minsize(1000, 650)
-        self.configure(bg="#111827")
+        self.configure(bg=NAVY)
+        try:
+            icon_path = self._asset_path("assets/app.ico")
+            if os.path.isfile(icon_path):
+                self.iconbitmap(icon_path)
+        except tk.TclError:
+            pass
 
         self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.stop_event = threading.Event()
@@ -57,19 +68,56 @@ class SeedExplorer(tk.Tk):
     def _build_ui(self) -> None:
         style = ttk.Style(self)
         style.theme_use("clam")
-        style.configure("TFrame", background="#111827")
-        style.configure("TLabel", background="#111827", foreground="#e5e7eb")
-        style.configure("TLabelframe", background="#111827", foreground="#e5e7eb")
-        style.configure("TLabelframe.Label", background="#111827", foreground="#93c5fd")
-        style.configure("TButton", padding=6)
+        style.configure("TFrame", background=NAVY)
+        style.configure("TLabel", background=NAVY, foreground="#e5e7eb", font=("Segoe UI", 9))
+        style.configure("TLabelframe", background=PANEL, foreground="#e5e7eb", bordercolor="#2b3a51")
+        style.configure("TLabelframe.Label", background=PANEL, foreground="#93c5fd",
+                        font=("Segoe UI Semibold", 10))
+        style.configure("TEntry", fieldbackground="#0b1220", foreground="#f8fafc",
+                        insertcolor="#f8fafc", bordercolor="#334155", padding=(7, 6))
+        style.configure("TButton", font=("Segoe UI Semibold", 9), padding=(12, 8),
+                        borderwidth=0, focuscolor="")
+        style.map("TButton", background=[("disabled", "#273449")],
+                  foreground=[("disabled", "#718096")])
+        style.configure("Primary.TButton", background="#059669", foreground="#ffffff")
+        style.map("Primary.TButton", background=[("active", "#10b981"), ("pressed", "#047857")])
+        style.configure("Secondary.TButton", background="#26354a", foreground="#e2e8f0")
+        style.map("Secondary.TButton", background=[("active", "#34465f"), ("pressed", "#1e293b")])
+        style.configure("Danger.TButton", background="#7f1d2d", foreground="#fecdd3")
+        style.map("Danger.TButton", background=[("active", "#9f1239"), ("pressed", "#641629")])
+        style.configure("Link.TButton", background=NAVY, foreground="#7dd3fc",
+                        font=("Segoe UI", 9), padding=(8, 6))
+        style.map("Link.TButton", background=[("active", "#1e293b")],
+                  foreground=[("active", "#bae6fd")])
+        style.configure("Treeview", background="#0f1929", fieldbackground="#0f1929",
+                        foreground="#dbeafe", rowheight=29, borderwidth=0,
+                        font=("Segoe UI", 9))
+        style.configure("Treeview.Heading", background="#233149", foreground="#bfdbfe",
+                        font=("Segoe UI Semibold", 9), padding=(8, 8), relief="flat")
+        style.map("Treeview", background=[("selected", "#075c4b")],
+                  foreground=[("selected", "#ffffff")])
+        style.configure("Horizontal.TProgressbar", troughcolor="#263449", background=ACCENT,
+                        bordercolor="#263449", lightcolor=ACCENT, darkcolor=ACCENT)
 
-        header = ttk.Frame(self, padding=(14, 12, 14, 8))
+        header = ttk.Frame(self, padding=(18, 15, 18, 12))
         header.pack(fill="x")
-        ttk.Label(header, text="Bedrock Seed Explorer", font=("Segoe UI", 18, "bold")).pack(side="left")
-        ttk.Label(header, text="Estimaciones heurísticas · verifica cada resultado en Minecraft",
-                  foreground="#fbbf24").pack(side="right", padx=8)
+        brand = tk.Canvas(header, width=48, height=48, bg=NAVY, highlightthickness=0)
+        brand.pack(side="left", padx=(0, 12))
+        self._draw_brand_mark(brand)
+        title_block = ttk.Frame(header)
+        title_block.pack(side="left")
+        ttk.Label(title_block, text="BEDROCK SEED EXPLORER",
+                  font=("Segoe UI", 17, "bold"), foreground="#f8fafc").pack(anchor="w")
+        ttk.Label(title_block, text="Encuentra mundos · explora el terreno",
+                  foreground="#94a3b8").pack(anchor="w", pady=(1, 0))
+        ttk.Label(header, text="BETA  ·  1.21+", foreground="#a7f3d0",
+                  background="#12352f", padding=(11, 6),
+                  font=("Segoe UI Semibold", 9)).pack(side="right", padx=(8, 2))
+        ttk.Label(header, text="ESTIMACIONES", foreground="#fcd34d",
+                  background="#3b2e14", padding=(10, 6),
+                  font=("Segoe UI Semibold", 9)).pack(side="right")
 
-        controls = ttk.LabelFrame(self, text="Búsqueda", padding=10)
+        controls = ttk.LabelFrame(self, text="  PARÁMETROS DE BÚSQUEDA  ", padding=(12, 12))
         controls.pack(fill="x", padx=14, pady=(0, 10))
         self.start_var = tk.StringVar(value="0")
         self.count_var = tk.StringVar(value="1000000")
@@ -79,13 +127,17 @@ class SeedExplorer(tk.Tk):
         for label, variable, width in fields:
             ttk.Label(controls, text=label).pack(side="left", padx=(0, 5))
             ttk.Entry(controls, textvariable=variable, width=width // 10).pack(side="left", padx=(0, 14))
-        self.start_button = ttk.Button(controls, text="Buscar", command=self.start_search)
-        self.start_button.pack(side="left", padx=3)
-        self.pause_button = ttk.Button(controls, text="Pausar", command=self.toggle_pause, state="disabled")
+        self.start_button = ttk.Button(controls, text="▶  Buscar seeds", style="Primary.TButton",
+                                       command=self.start_search)
+        self.start_button.pack(side="left", padx=4)
+        self.pause_button = ttk.Button(controls, text="Ⅱ  Pausar", style="Secondary.TButton",
+                                       command=self.toggle_pause, state="disabled")
         self.pause_button.pack(side="left", padx=3)
-        self.stop_button = ttk.Button(controls, text="Detener", command=self.stop_search, state="disabled")
+        self.stop_button = ttk.Button(controls, text="■  Detener", style="Danger.TButton",
+                                      command=self.stop_search, state="disabled")
         self.stop_button.pack(side="left", padx=3)
-        ttk.Button(controls, text="Exportar CSV", command=self.export_csv).pack(side="left", padx=(10, 3))
+        ttk.Button(controls, text="↓  Exportar CSV", style="Secondary.TButton",
+                   command=self.export_csv).pack(side="left", padx=(10, 3))
         self.progress = ttk.Progressbar(controls, mode="determinate", length=180)
         self.progress.pack(side="right", padx=(8, 2))
         self.status_var = tk.StringVar(value="Listo")
@@ -114,8 +166,8 @@ class SeedExplorer(tk.Tk):
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.tree.configure(yscrollcommand=scrollbar.set)
         self.tree.bind("<<TreeviewSelect>>", self._select_result)
-        ttk.Label(left, text="* Valores simulados; no representan una generación Bedrock real.",
-                  foreground="#fbbf24", wraplength=350).grid(row=1, column=0, sticky="w", pady=6)
+        ttk.Label(left, text="* Datos simulados · no representan generación Bedrock real.",
+                  foreground="#fbbf24", wraplength=350).grid(row=1, column=0, sticky="w", pady=7)
 
         right = ttk.Frame(body)
         right.grid(row=0, column=1, sticky="nsew")
@@ -134,8 +186,10 @@ class SeedExplorer(tk.Tk):
         self.canvas.bind("<Button-5>", lambda _event: self._zoom(1 / 1.12))
         actions = ttk.Frame(right, padding=(0, 8, 0, 0))
         actions.grid(row=1, column=0, sticky="ew")
-        ttk.Button(actions, text="Copiar seed", command=self.copy_seed).pack(side="left")
-        ttk.Button(actions, text="Probar en Minecraft", command=self.show_teleport).pack(side="left", padx=8)
+        ttk.Button(actions, text="▣  Copiar seed", style="Secondary.TButton",
+                   command=self.copy_seed).pack(side="left")
+        ttk.Button(actions, text="◆  Probar en Minecraft", style="Primary.TButton",
+                   command=self.show_teleport).pack(side="left", padx=8)
         ttk.Label(actions, text="Arrastrar: rotar · botón derecho: mover · rueda: zoom",
                   foreground="#9ca3af").pack(side="right")
 
@@ -146,7 +200,8 @@ class SeedExplorer(tk.Tk):
             ("Repositorio de la web", WEBSITE_REPOSITORY_URL),
             ("YouTube: fxbys (Fxbys Vezla)", YOUTUBE_CHANNEL_URL),
         ):
-            ttk.Button(links, text=label, command=lambda target=url: webbrowser.open(target)).pack(
+            ttk.Button(links, text=f"↗  {label}", style="Link.TButton",
+                       command=lambda target=url: webbrowser.open(target)).pack(
                 side="left", padx=(0, 8)
             )
 
@@ -155,6 +210,22 @@ class SeedExplorer(tk.Tk):
             "son datos sintéticos para exploración visual; comprueba el mundo en el juego."
         ), foreground="#fca5a5", wraplength=1200)
         footer.pack(fill="x", padx=16, pady=(0, 10))
+
+    @staticmethod
+    def _asset_path(relative_path: str) -> str:
+        bundle_root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        return os.path.join(bundle_root, relative_path)
+
+    @staticmethod
+    def _draw_brand_mark(canvas: tk.Canvas) -> None:
+        canvas.create_oval(2, 2, 46, 46, fill="#12352f", outline="#1c5d4c", width=1)
+        canvas.create_polygon(24, 8, 39, 16, 24, 24, 9, 16,
+                              fill="#a7f3d0", outline="#d1fae5", width=1)
+        canvas.create_polygon(9, 16, 24, 24, 24, 41, 9, 33,
+                              fill="#20b981", outline="#6ee7b7", width=1)
+        canvas.create_polygon(24, 24, 39, 16, 39, 33, 24, 41,
+                              fill="#087f5b", outline="#34d399", width=1)
+        canvas.create_oval(28, 27, 33, 32, fill="#fcd34d", outline="")
 
     def start_search(self) -> None:
         if self.search_thread and self.search_thread.is_alive():
@@ -224,11 +295,11 @@ class SeedExplorer(tk.Tk):
     def toggle_pause(self) -> None:
         if self.pause_event.is_set():
             self.pause_event.clear()
-            self.pause_button.configure(text="Reanudar")
+            self.pause_button.configure(text="▶  Reanudar")
             self.status_var.set("Pausado")
         else:
             self.pause_event.set()
-            self.pause_button.configure(text="Pausar")
+            self.pause_button.configure(text="Ⅱ  Pausar")
             self.status_var.set("Reanudando...")
 
     def stop_search(self) -> None:
@@ -272,7 +343,7 @@ class SeedExplorer(tk.Tk):
 
     def _search_finished(self, state: str) -> None:
         self.start_button.configure(state="normal")
-        self.pause_button.configure(state="disabled", text="Pausar")
+        self.pause_button.configure(state="disabled", text="Ⅱ  Pausar")
         self.stop_button.configure(state="disabled")
         if state != "error":
             self.status_var.set(

@@ -1,5 +1,5 @@
 #define AppName "Bedrock Seed Explorer"
-#define AppVersion "1.0.3"
+#define AppVersion "1.0.4"
 #define AppPublisher "Fxbys Vezla"
 #define AppExeName "BedrockSeedExplorer.exe"
 
@@ -18,6 +18,7 @@ PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=dist
 OutputBaseFilename=BedrockSeedExplorer-Setup
+SetupIconFile=assets\app.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2
 SolidCompression=yes
