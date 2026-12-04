@@ -17,9 +17,9 @@ Del mismo modo, el programa no alcanza ni promete trillones de seeds por segundo
 
 Tkinter forma parte de la distribución estándar de Python para Windows.
 
-## Crear el ejecutable `.exe` en Windows 10/11
+## Crear el instalador `.exe` en Windows 10/11
 
-La forma más sencilla en Windows es hacer doble clic en `build_windows.bat`. El script crea un entorno virtual, instala PyInstaller y construye `dist\BedrockSeedExplorer.exe`. Requiere Python 3.10+ de 64 bits instalado y disponible mediante el lanzador `py`.
+La forma más sencilla en Windows es instalar Python 3.10+ de 64 bits y [Inno Setup 6](https://jrsoftware.org/isdl.php), y luego hacer doble clic en `build_windows.bat`. El script crea un entorno virtual, instala PyInstaller, empaqueta la aplicación y produce un instalador en `dist\BedrockSeedExplorer-Setup.exe`. El instalador añade un acceso al menú Inicio, permite crear uno en el escritorio y ofrece iniciar la app al terminar.
 
 También puedes compilar manualmente en Windows (PyInstaller no genera un ejecutable Windows al ejecutarse en Linux/macOS):
 
@@ -28,12 +28,15 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
+pyinstaller --noconfirm --clean --onedir --windowed --name BedrockSeedExplorer app.py
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
 ```
 
-El ejecutable quedará en `dist\BedrockSeedExplorer.exe`. Para una compilación reproducible, usa una versión de Python de 64 bits.
+El instalador final queda en `dist\BedrockSeedExplorer-Setup.exe`. La carpeta `dist\BedrockSeedExplorer` contiene los archivos internos de la aplicación; distribuye el instalador, no esos archivos por separado.
 
-El workflow de GitHub Actions `.github/workflows/build-windows.yml` compila y publica el `.exe` como artefacto descargable en cada ejecución manual. Al publicar una etiqueta `v*`, además lo adjunta automáticamente al GitHub Release correspondiente.
+El workflow de GitHub Actions `.github/workflows/build-windows.yml` compila y publica el instalador como artefacto descargable en cada ejecución manual. Al publicar una etiqueta `v*`, también lo adjunta automáticamente al GitHub Release correspondiente.
+
+La app incluye accesos a [mi aplicación web](https://emanuel270.github.io/), su [repositorio](https://github.com/emanuel270/emanuel270.github.io) y el [canal de YouTube fxbys](https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig).
 
 ## Uso
 

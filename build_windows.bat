@@ -9,6 +9,15 @@ if errorlevel 1 (
     exit /b 1
 )
 
+set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if not exist "%ISCC%" (
+    echo ERROR: Inno Setup 6 is required to build the installer.
+    echo Install it from https://jrsoftware.org/isdl.php, then run this file again.
+    pause
+    exit /b 1
+)
+
 if not exist ".venv\Scripts\python.exe" (
     echo Creating virtual environment...
     py -3 -m venv .venv
@@ -24,17 +33,22 @@ if errorlevel 1 goto failed
 python -m pip install -r requirements.txt
 if errorlevel 1 goto failed
 
-echo Building BedrockSeedExplorer.exe...
-pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
+echo Building application files...
+pyinstaller --noconfirm --clean --onedir --windowed --name BedrockSeedExplorer app.py
+if errorlevel 1 goto failed
+
+if exist "dist\BedrockSeedExplorer.exe" del /q "dist\BedrockSeedExplorer.exe"
+echo Packaging Windows installer...
+"%ISCC%" setup.iss
 if errorlevel 1 goto failed
 
 echo.
-echo Build complete: "%CD%\dist\BedrockSeedExplorer.exe"
+echo Installer created: "%CD%\dist\BedrockSeedExplorer-Setup.exe"
 pause
 exit /b 0
 
 :failed
 echo.
-echo Build failed. Review the error above and ensure Python 3.10+ is installed.
+echo Build failed. Review the error above and ensure Python 3.10+ and Inno Setup 6 are installed.
 pause
 exit /b 1

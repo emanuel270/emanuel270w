@@ -8,6 +8,7 @@ import queue
 import threading
 import time
 import tkinter as tk
+import webbrowser
 from concurrent.futures import ProcessPoolExecutor
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
@@ -16,6 +17,9 @@ from worldgen import MAX_SEED, MIN_SEED, search_batch, terrain_biome, terrain_he
 
 
 APP_TITLE = "Bedrock Seed Explorer — estimador"
+WEBSITE_URL = "https://emanuel270.github.io/"
+WEBSITE_REPOSITORY_URL = "https://github.com/emanuel270/emanuel270.github.io"
+YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig"
 CHUNK_SIZE = 4_000
 MAX_RESULTS = 2_000
 MAP_RADIUS = 320
@@ -134,6 +138,17 @@ class SeedExplorer(tk.Tk):
         ttk.Button(actions, text="Probar en Minecraft", command=self.show_teleport).pack(side="left", padx=8)
         ttk.Label(actions, text="Arrastrar: rotar · botón derecho: mover · rueda: zoom",
                   foreground="#9ca3af").pack(side="right")
+
+        links = ttk.Frame(self, padding=(14, 0, 14, 6))
+        links.pack(fill="x")
+        for label, url in (
+            ("Abrir mi app web", WEBSITE_URL),
+            ("Repositorio de la web", WEBSITE_REPOSITORY_URL),
+            ("YouTube: fxbys (Fxbys Vezla)", YOUTUBE_CHANNEL_URL),
+        ):
+            ttk.Button(links, text=label, command=lambda target=url: webbrowser.open(target)).pack(
+                side="left", padx=(0, 8)
+            )
 
         footer = ttk.Label(self, text=(
             "AVISO: No replica la generación de Bedrock. Las aldeas, herrerías, biomas, spawn y relieve "
