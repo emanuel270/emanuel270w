@@ -47,7 +47,7 @@ El paquete es para Linux de 64 bits (amd64). Para construirlo desde el código s
 La versión preliminar `1.1.0-beta.1` añade exportación CSV. Al ser beta, puede contener errores; pruébala en una copia de tus datos. Descargas:
 
 - [Instalador beta para Windows](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/BedrockSeedExplorer-Setup.exe)
-- [Paquete beta Debian/Ubuntu amd64](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb)
+- [Paquete beta Debian/Ubuntu amd64](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/bedrock-seed-explorer_1.1.0.beta.1_amd64.deb)
 
 ## SeedFinder
 
