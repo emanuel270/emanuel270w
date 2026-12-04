@@ -19,7 +19,7 @@ Tkinter forma parte de la distribución estándar de Python para Windows.
 
 ## Crear el instalador `.exe` en Windows 10/11
 
-La forma más sencilla en Windows es instalar Python 3.10+ de 64 bits y [Inno Setup 6](https://jrsoftware.org/isdl.php), y luego hacer doble clic en `build_windows.bat`. El script crea un entorno virtual, genera el icono de marca, instala PyInstaller, empaqueta la app en un único ejecutable y produce el instalador `dist\BedrockSeedExplorer-Setup.exe`. La app incluye icono y botones visualmente renovados. Al terminar la instalación, se inicia la app directamente; también queda disponible desde un acceso en Inicio y, opcionalmente, desde el escritorio. No hace falta abrir la carpeta de instalación.
+La forma más sencilla en Windows es instalar Python 3.10+ de 64 bits y [Inno Setup 6](https://jrsoftware.org/isdl.php), y luego hacer doble clic en `build_windows.bat`. El script crea un entorno virtual, genera los iconos a partir del logo incluido, instala PyInstaller, empaqueta la app en un único ejecutable y produce el instalador `dist\BedrockSeedExplorer-Setup.exe`. La app incluye el logo y botones visualmente renovados. Al terminar la instalación, se inicia la app directamente; también queda disponible desde un acceso en Inicio y, opcionalmente, desde el escritorio. No hace falta abrir la carpeta de instalación.
 
 También puedes compilar manualmente en Windows (PyInstaller no genera un ejecutable Windows al ejecutarse en Linux/macOS):
 
@@ -29,7 +29,7 @@ py -m venv .venv
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python tools\make_icon.py
-pyinstaller --noconfirm --clean --onefile --windowed --icon=assets\app.ico --add-data "assets\app.ico;assets" --name BedrockSeedExplorer app.py
+pyinstaller --noconfirm --clean --onefile --windowed --icon=assets\app.ico --add-data "assets\app.ico;assets" --add-data "assets\logo.png;assets" --name BedrockSeedExplorer app.py
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
 ```
 

@@ -38,7 +38,11 @@ class SeedExplorer(tk.Tk):
         self.geometry("1280x790")
         self.minsize(1000, 650)
         self.configure(bg=NAVY)
+        self.brand_photo: tk.PhotoImage | None = None
         try:
+            logo_path = self._asset_path("assets/logo.png")
+            if os.path.isfile(logo_path):
+                self.brand_photo = tk.PhotoImage(file=logo_path).subsample(4, 4)
             icon_path = self._asset_path("assets/app.ico")
             if os.path.isfile(icon_path):
                 self.iconbitmap(icon_path)
@@ -101,9 +105,12 @@ class SeedExplorer(tk.Tk):
 
         header = ttk.Frame(self, padding=(18, 15, 18, 12))
         header.pack(fill="x")
-        brand = tk.Canvas(header, width=48, height=48, bg=NAVY, highlightthickness=0)
+        brand = tk.Canvas(header, width=64, height=64, bg=NAVY, highlightthickness=0)
         brand.pack(side="left", padx=(0, 12))
-        self._draw_brand_mark(brand)
+        if self.brand_photo:
+            brand.create_image(32, 32, image=self.brand_photo)
+        else:
+            self._draw_brand_mark(brand)
         title_block = ttk.Frame(header)
         title_block.pack(side="left")
         ttk.Label(title_block, text="BEDROCK SEED EXPLORER",

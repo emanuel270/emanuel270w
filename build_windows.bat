@@ -36,7 +36,7 @@ if errorlevel 1 goto failed
 echo Building single-file application...
 python tools\make_icon.py
 if errorlevel 1 goto failed
-pyinstaller --noconfirm --clean --onefile --windowed --icon=assets\app.ico --add-data "assets\app.ico;assets" --name BedrockSeedExplorer app.py
+pyinstaller --noconfirm --clean --onefile --windowed --icon=assets\app.ico --add-data "assets\app.ico;assets" --add-data "assets\logo.png;assets" --name BedrockSeedExplorer app.py
 if errorlevel 1 goto failed
 
 echo Packaging Windows installer...
