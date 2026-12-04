@@ -6,6 +6,7 @@ import multiprocessing
 import os
 import queue
 import threading
+import time
 import tkinter as tk
 from concurrent.futures import ProcessPoolExecutor
 from tkinter import filedialog, messagebox, ttk
@@ -37,6 +38,7 @@ class SeedExplorer(tk.Tk):
         self.results: list[dict[str, Any]] = []
         self.scanned = 0
         self.target = 0
+        self.search_started_at = 0.0
         self.view_result: dict[str, Any] | None = None
         self.camera_angle = 0.55
         self.zoom = 1.0
@@ -159,6 +161,7 @@ class SeedExplorer(tk.Tk):
         self.results.clear()
         self.scanned = 0
         self.target = count
+        self.search_started_at = time.perf_counter()
         self.tree.delete(*self.tree.get_children())
         self.view_result = None
         self.canvas.delete("all")
@@ -229,16 +232,19 @@ class SeedExplorer(tk.Tk):
                     self.results.extend(matches)
                     self.results.sort(key=lambda result: result["score"], reverse=True)
                     del self.results[MAX_RESULTS:]
-                    for result in matches:
-                        if result in self.results:
-                            self.tree.insert("", "end", values=(
-                                result["seed"], result["score"],
-                                f'{result["village_x"]}, {result["village_z"]}',
-                                result["distance"], result["biome"],
-                            ))
+                    self.tree.delete(*self.tree.get_children())
+                    for result in self.results:
+                        self.tree.insert("", "end", values=(
+                            result["seed"], result["score"],
+                            f'{result["village_x"]}, {result["village_z"]}',
+                            result["distance"], result["biome"],
+                        ))
                     self.progress.configure(value=min(self.scanned, self.target))
+                    elapsed = max(time.perf_counter() - self.search_started_at, 0.001)
+                    rate = self.scanned / elapsed
                     self.status_var.set(
-                        f"{self.scanned:,}/{self.target:,} seeds · {len(self.results)} coincidencias simuladas"
+                        f"{self.scanned:,}/{self.target:,} · {rate:,.0f} seeds/s · "
+                        f"{len(self.results)} mejores estimaciones"
                     )
                 elif kind == "finished":
                     self._search_finished(str(data))

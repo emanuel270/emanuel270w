@@ -1,0 +1,40 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+
+where py >nul 2>nul
+if errorlevel 1 (
+    echo ERROR: Python Launcher not found. Install Python 3.10+ from python.org.
+    pause
+    exit /b 1
+)
+
+if not exist ".venv\Scripts\python.exe" (
+    echo Creating virtual environment...
+    py -3 -m venv .venv
+    if errorlevel 1 goto failed
+)
+
+call ".venv\Scripts\activate.bat"
+if errorlevel 1 goto failed
+
+echo Installing build dependencies...
+python -m pip install --upgrade pip
+if errorlevel 1 goto failed
+python -m pip install -r requirements.txt
+if errorlevel 1 goto failed
+
+echo Building BedrockSeedExplorer.exe...
+pyinstaller --noconfirm --clean --onefile --windowed --name BedrockSeedExplorer app.py
+if errorlevel 1 goto failed
+
+echo.
+echo Build complete: "%CD%\dist\BedrockSeedExplorer.exe"
+pause
+exit /b 0
+
+:failed
+echo.
+echo Build failed. Review the error above and ensure Python 3.10+ is installed.
+pause
+exit /b 1
