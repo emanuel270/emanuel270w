@@ -8,6 +8,9 @@ endif()
 
 include(FetchContent)
 
+# The pinned upstream project still declares CMake 2.8, rejected by CMake 4.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+
 FetchContent_Declare(
     cubiomes_bedrock
     GIT_REPOSITORY https://github.com/FragrantResult186/cubiomes-bedrock.git
