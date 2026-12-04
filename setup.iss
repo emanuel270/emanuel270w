@@ -1,5 +1,5 @@
 #define AppName "Bedrock Seed Explorer"
-#define AppVersion "1.1.0-beta.1"
+#define AppVersion "1.0.0"
 #define AppPublisher "Fxbys Vezla"
 #define AppExeName "BedrockSeedExplorer.exe"
 

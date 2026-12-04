@@ -82,7 +82,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BedrockSeedExplorer-Linux
-          path: dist/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb
+          path: dist/bedrock-seed-explorer_1.0.0_amd64.deb
           if-no-files-found: error
 
   publish-release:
@@ -107,8 +107,8 @@ jobs:
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               "${release_flags[@]}" \
               --title "Bedrock Seed Explorer $GITHUB_REF_NAME" \
-              --notes "Pre-release beta: Bedrock village scans use SeedFinder and results can be exported to CSV."
+              --notes "Bedrock Seed Explorer 1.0.0: scans manually entered or generated random seeds for nearby Bedrock villages. It does not confirm blacksmiths."
           gh release upload "$GITHUB_REF_NAME" \
             dist/BedrockSeedExplorer-Setup.exe \
-            dist/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb \
+            dist/bedrock-seed-explorer_1.0.0_amd64.deb \
             --repo "$GITHUB_REPOSITORY" --clobber

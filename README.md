@@ -4,21 +4,20 @@ Aplicación de escritorio para Windows y Linux que consulta aldeas Bedrock media
 
 ## Alcance y exactitud
 
-SeedFinder calcula ubicaciones de estructuras para una seed conocida; la aplicación **no busca seeds aleatorias** ni encuentra semillas a partir de una herrería. La API ofrece soporte de estructuras para Bedrock 1.18 y posteriores, pero la respuesta no incluye la versión exacta del juego ni las características internas de una aldea.
+SeedFinder calcula ubicaciones de estructuras para una seed conocida. La búsqueda automática de la app genera seeds aleatorias y las consulta una por una; no es un barrido exhaustivo ni busca a velocidades de GPU. La API alojada limita las consultas a 60 por minuto, por lo que la app espera 1,2 segundos entre peticiones (aprox. 50/minuto). La API ofrece soporte de estructuras para Bedrock 1.18 y posteriores, pero no incluye la versión exacta del juego.
 
 El servicio devuelve aldeas y coordenadas X/Z, no edificios internos. Por ello no puede confirmar si una aldea tiene herrería. Compruébalo dentro de Minecraft antes de confiar en una ubicación. El mapa de Chunkbase es otro servicio externo y puede tener cobertura o versiones distintas.
 
-Al pulsar **Buscar aldeas**, la seed y las coordenadas X/Z se envían a `api.mineseedfinder.com`. La app necesita internet; la API alojada está sujeta a disponibilidad y límites de uso. La implementación consume la API y no redistribuye código del motor.
+Al buscar, la seed (introducida o generada automáticamente) y las coordenadas X/Z se envían a `api.mineseedfinder.com`. La app necesita internet; la API alojada está sujeta a disponibilidad y límites de uso. La implementación consume la API y no redistribuye código del motor.
 
 ## Usar la app
 
-1. Escribe la seed de Minecraft y las coordenadas X/Z desde las que quieres buscar (por defecto, el origen).
-2. Ajusta el radio en bloques (300 por defecto) y pulsa **Buscar aldeas**.
-3. Selecciona una aldea para abrir Chunkbase centrado en sus coordenadas o para copiar el comando `/tp @s X 100 Z`.
-4. **Exportar CSV** guarda las aldeas con la seed, el centro de búsqueda, el radio, las coordenadas y la distancia calculada.
-5. **Copiar seed** copia la seed introducida. Comprueba la aldea y si tiene herrería dentro del juego.
+1. Para buscar sin escribir una seed, pulsa **Buscar seeds automáticamente**. Se generan seeds aleatorias y se consultan alrededor del spawn (X=0, Z=0) en un radio de 300 bloques; pulsa **Detener** para terminar.
+2. Para revisar una seed conocida, escríbela junto con X/Z y el radio, y pulsa **Buscar aldeas**.
+3. Selecciona un resultado para copiar su seed, abrir Chunkbase o copiar `/tp @s X 100 Z`.
+4. El escaneo confirma ubicaciones de aldeas, no herrerías. Verifica los edificios dentro de Minecraft.
 
-El radio se filtra en bloques dentro de la aplicación; SeedFinder recibe el radio redondeado hacia arriba a chunks (16 bloques) y la app descarta los resultados fuera del radio exacto.
+El radio manual se filtra en bloques; SeedFinder recibe el radio redondeado hacia arriba a chunks (16 bloques) y la app descarta los resultados fuera del radio exacto. La búsqueda aleatoria siempre usa 300 bloques alrededor de 0,0.
 
 ## Instalar en Windows 10/11
 
@@ -42,18 +41,11 @@ sudo apt remove bedrock-seed-explorer
 
 El paquete es para Linux de 64 bits (amd64). Para construirlo desde el código se necesita Python 3.10+, Tkinter, PyInstaller, Pillow y `dpkg-deb`; ejecuta `bash tools/build_linux_deb.sh`.
 
-## Versión beta
-
-La versión preliminar `1.1.0-beta.1` añade exportación CSV. Al ser beta, puede contener errores; pruébala en una copia de tus datos. Descargas:
-
-- [Instalador beta para Windows](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/BedrockSeedExplorer-Setup.exe)
-- [Paquete beta Debian/Ubuntu amd64](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/bedrock-seed-explorer_1.1.0.beta.1_amd64.deb)
-
 ## SeedFinder
 
 - Repositorio y licencia del motor: [zebedelu/SeedFinder (MIT)](https://github.com/zebedelu/SeedFinder).
 - API alojada: `https://api.mineseedfinder.com`.
-- Las coordenadas de las aldeas se calculan para la seed introducida; no se comprueba la generación de edificios internos como herrerías.
+- La búsqueda automática genera seeds aleatorias; no es una búsqueda exhaustiva ni confirma edificios internos como herrerías.
 
 ## Pruebas
 

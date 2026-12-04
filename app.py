@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-import csv
 import json
 import math
 import os
 import queue
+import secrets
 import sys
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import filedialog, messagebox, ttk
-from typing import TextIO, TypedDict
+from tkinter import messagebox, ttk
+from typing import Callable, Iterator, TypedDict
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -26,6 +26,8 @@ YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig"
 MIN_SEED = -(1 << 63)
 MAX_SEED = (1 << 63) - 1
 MAX_RADIUS_BLOCKS = 4096
+AUTO_SEARCH_RADIUS_BLOCKS = 300
+AUTO_SEARCH_INTERVAL_SECONDS = 1.2
 
 
 class SeedFinderError(Exception):
@@ -148,32 +150,22 @@ def filter_villages_by_radius(
     )
 
 
-def write_villages_csv(
-    output: TextIO,
-    seed: int,
-    center_x: int,
-    center_z: int,
-    radius_blocks: int,
-    villages: list[VillageResult],
-) -> None:
-    columns = (
-        "seed", "reference_x", "reference_z", "radius_blocks",
-        "structure", "x", "z", "distance_blocks",
-    )
-    writer = csv.DictWriter(output, fieldnames=columns)
-    writer.writeheader()
-    for village in villages:
-        distance = math.hypot(village["x"] - center_x, village["z"] - center_z)
-        writer.writerow({
-            "seed": seed,
-            "reference_x": center_x,
-            "reference_z": center_z,
-            "radius_blocks": radius_blocks,
-            "structure": village["name"],
-            "x": village["x"],
-            "z": village["z"],
-            "distance_blocks": f"{distance:.1f}",
-        })
+def iter_random_seed_scans(
+    stop_event: threading.Event,
+    scan: Callable[[int, int, int, int], list[VillageResult]] | None = None,
+) -> Iterator[tuple[int, int, list[VillageResult]]]:
+    scan_seed = scan or fetch_bedrock_villages
+    attempts = 0
+    while not stop_event.is_set():
+        seed = secrets.randbelow(MAX_SEED - MIN_SEED + 1) + MIN_SEED
+        villages = scan_seed(seed, 0, 0, AUTO_SEARCH_RADIUS_BLOCKS)
+        nearby = filter_villages_by_radius(
+            villages, 0, 0, AUTO_SEARCH_RADIUS_BLOCKS,
+        )
+        attempts += 1
+        yield seed, attempts, nearby
+        if stop_event.wait(AUTO_SEARCH_INTERVAL_SECONDS):
+            break
 
 
 class SeedExplorer(tk.Tk):
@@ -185,10 +177,14 @@ class SeedExplorer(tk.Tk):
         self.configure(bg=NAVY)
         self.logo: tk.PhotoImage | None = None
         self._scan_queue: queue.Queue[tuple[str, object]] = queue.Queue()
-        self._last_scan: tuple[int, int, int, int, list[VillageResult]] | None = None
+        self._auto_queue: queue.Queue[tuple[str, object]] = queue.Queue()
+        self._auto_stop_event = threading.Event()
+        self._auto_running = False
+        self._auto_error: str | None = None
         self._set_app_icon()
         self._build_ui()
         self.after(100, self._poll_scan_queue)
+        self.after(100, self._poll_auto_queue)
 
     @staticmethod
     def _asset_path(relative_path: str) -> str:
@@ -251,7 +247,7 @@ class SeedExplorer(tk.Tk):
         ttk.Label(
             card,
             text="SeedFinder consulta la ubicación de aldeas para la seed introducida. "
-                 "La consulta se realiza en su API externa; no busca seeds aleatorias.",
+                 "También puedes buscar seeds aleatorias sin escribir una seed.",
             wraplength=800, foreground="#cbd5e1",
         ).grid(row=0, column=0, columnspan=8, sticky="w", pady=(0, 16))
 
@@ -285,19 +281,40 @@ class SeedExplorer(tk.Tk):
                    command=self.copy_seed).pack(side="left", padx=(10, 0))
         ttk.Button(buttons, text="⌘  Copiar /tp", style="Secondary.TButton",
                    command=self.copy_teleport).pack(side="left", padx=(10, 0))
-        ttk.Button(buttons, text="⇩  Exportar CSV", style="Secondary.TButton",
-                   command=self.export_csv).pack(side="left", padx=(10, 0))
 
         results = ttk.LabelFrame(self, text="  RESULTADOS DE SEEDFINDER  ", padding=(16, 12))
+        auto_card = ttk.LabelFrame(self, text="  BÚSQUEDA AUTOMÁTICA SIN INTRODUCIR SEED  ",
+                                   padding=(16, 12))
+        auto_card.pack(fill="x", padx=24, pady=(0, 12))
+        ttk.Label(
+            auto_card,
+            text="Genera seeds aleatorias y busca aldeas a 300 bloques del spawn. "
+                 "Usa la API externa a un máximo aproximado de 50 consultas/minuto; "
+                 "no detecta herrerías. Detén la búsqueda cuando quieras.",
+            wraplength=850, foreground="#cbd5e1",
+        ).pack(anchor="w", pady=(0, 8))
+        auto_buttons = ttk.Frame(auto_card)
+        auto_buttons.pack(anchor="w")
+        self.auto_start_button = ttk.Button(
+            auto_buttons, text="▶  Buscar seeds automáticamente",
+            style="Primary.TButton", command=self.start_auto_search,
+        )
+        self.auto_start_button.pack(side="left")
+        self.auto_stop_button = ttk.Button(
+            auto_buttons, text="■  Detener",
+            style="Secondary.TButton", command=self.stop_auto_search, state="disabled",
+        )
+        self.auto_stop_button.pack(side="left", padx=(10, 0))
+
         results.pack(fill="both", expand=True, padx=24, pady=(0, 12))
         self.results_tree = ttk.Treeview(
-            results, columns=("name", "x", "z", "distance"), show="headings", height=8,
+            results, columns=("seed", "x", "z", "distance"), show="headings", height=8,
         )
-        self.results_tree.heading("name", text="Estructura")
+        self.results_tree.heading("seed", text="Seed")
         self.results_tree.heading("x", text="X")
         self.results_tree.heading("z", text="Z")
         self.results_tree.heading("distance", text="Distancia")
-        self.results_tree.column("name", width=220, anchor="w")
+        self.results_tree.column("seed", width=280, anchor="w")
         self.results_tree.column("x", width=120, anchor="center")
         self.results_tree.column("z", width=120, anchor="center")
         self.results_tree.column("distance", width=150, anchor="center")
@@ -307,7 +324,7 @@ class SeedExplorer(tk.Tk):
         scrollbar.pack(side="right", fill="y")
         self.results_tree.bind("<Double-1>", lambda _event: self.open_map())
         self.scan_status = tk.StringVar(
-            value="Introduce una seed y pulsa «Buscar aldeas». La API no identifica herrerías."
+            value="Busca con una seed conocida o inicia la búsqueda automática sin introducir una."
         )
         ttk.Label(self, textvariable=self.scan_status, foreground="#94a3b8",
                   wraplength=900).pack(fill="x", padx=26, pady=(0, 8))
@@ -349,7 +366,7 @@ class SeedExplorer(tk.Tk):
             return
         seed, x, z, radius = values
         self.scan_button.configure(state="disabled")
-        self._last_scan = None
+        self.auto_start_button.configure(state="disabled")
         self.results_tree.delete(*self.results_tree.get_children())
         self.scan_status.set("Consultando SeedFinder… La seed y las coordenadas se envían a su API.")
 
@@ -372,18 +389,19 @@ class SeedExplorer(tk.Tk):
             return
 
         self.scan_button.configure(state="normal")
+        if not self._auto_running:
+            self.auto_start_button.configure(state="normal")
         if outcome == "error":
             self.scan_status.set(f"Error al consultar SeedFinder: {payload}")
             messagebox.showerror("Error de SeedFinder", str(payload), parent=self)
         else:
             villages, seed, x, z, radius = payload
-            self._last_scan = (seed, x, z, radius, villages)
             self.results_tree.delete(*self.results_tree.get_children())
             for village in villages:
                 distance = math.sqrt((village["x"] - x) ** 2 + (village["z"] - z) ** 2)
                 self.results_tree.insert(
                     "", "end",
-                    values=(village["name"], village["x"], village["z"], f"{distance:.1f} bloques"),
+                    values=(seed, village["x"], village["z"], f"{distance:.1f} bloques"),
                 )
             if villages:
                 self.scan_status.set(
@@ -396,42 +414,88 @@ class SeedExplorer(tk.Tk):
                 )
         self.after(100, self._poll_scan_queue)
 
-    def export_csv(self) -> None:
-        if self._last_scan is None:
-            messagebox.showwarning(
-                "Sin resultados",
-                "Primero realiza una búsqueda de aldeas para exportar sus resultados.",
-                parent=self,
-            )
+    def start_auto_search(self) -> None:
+        if self._auto_running:
             return
-        seed, x, z, radius, villages = self._last_scan
-        path = filedialog.asksaveasfilename(
-            parent=self,
-            title="Exportar resultados de aldeas",
-            initialfile=f"bedrock-seed-{seed}.csv",
-            defaultextension=".csv",
-            filetypes=(("Archivo CSV", "*.csv"),),
-        )
-        if not path:
-            return
-        try:
-            with open(path, "w", newline="", encoding="utf-8-sig") as output:
-                write_villages_csv(output, seed, x, z, radius, villages)
-        except OSError as exc:
-            messagebox.showerror(
-                "No se pudo exportar",
-                f"No se pudo guardar el archivo CSV:\n{exc}",
-                parent=self,
-            )
-            return
-        messagebox.showinfo("Exportación completa", f"Resultados guardados en:\n{path}", parent=self)
+        self._auto_running = True
+        self._auto_error = None
+        self._auto_stop_event.clear()
+        self.results_tree.delete(*self.results_tree.get_children())
+        self.scan_button.configure(state="disabled")
+        self.auto_start_button.configure(state="disabled")
+        self.auto_stop_button.configure(state="normal")
+        self.scan_status.set("Generando seeds y consultando SeedFinder…")
 
-    def _selected_coordinates(self) -> tuple[int, int] | None:
+        def worker() -> None:
+            attempts = 0
+            matches = 0
+            try:
+                for seed, attempts, villages in iter_random_seed_scans(self._auto_stop_event):
+                    if villages:
+                        matches += 1
+                    self._auto_queue.put(
+                        ("progress", (seed, attempts, matches, villages)),
+                    )
+            except SeedFinderError as exc:
+                self._auto_queue.put(("error", str(exc)))
+            finally:
+                self._auto_queue.put(("finished", (attempts, matches)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def stop_auto_search(self) -> None:
+        if self._auto_running:
+            self.auto_stop_button.configure(state="disabled")
+            self.scan_status.set("Deteniendo al terminar la consulta actual…")
+            self._auto_stop_event.set()
+
+    def _poll_auto_queue(self) -> None:
+        while True:
+            try:
+                outcome, payload = self._auto_queue.get_nowait()
+            except queue.Empty:
+                break
+
+            if outcome == "error":
+                self._auto_error = str(payload)
+                self._auto_stop_event.set()
+                messagebox.showerror("Error de SeedFinder", self._auto_error, parent=self)
+            elif outcome == "progress":
+                seed, attempts, matches, villages = payload
+                if villages:
+                    for village in villages:
+                        distance = math.hypot(village["x"], village["z"])
+                        self.results_tree.insert(
+                            "", "end",
+                            values=(seed, village["x"], village["z"], f"{distance:.1f} bloques"),
+                        )
+                self.scan_status.set(
+                    f"Intentos: {attempts} · seeds con aldeas cercanas: {matches} · "
+                    "máximo aproximado 50 consultas/minuto. Se busca alrededor de X=0, Z=0."
+                )
+            elif outcome == "finished":
+                attempts, matches = payload
+                self._auto_running = False
+                self.auto_start_button.configure(state="normal")
+                self.auto_stop_button.configure(state="disabled")
+                self.scan_button.configure(state="normal")
+                if self._auto_error:
+                    self.scan_status.set(
+                        f"Búsqueda detenida por error tras {attempts} intentos: {self._auto_error}"
+                    )
+                else:
+                    self.scan_status.set(
+                        f"Búsqueda detenida tras {attempts} intentos; "
+                        f"{matches} seeds con aldeas dentro de {AUTO_SEARCH_RADIUS_BLOCKS} bloques."
+                    )
+        self.after(100, self._poll_auto_queue)
+
+    def _selected_result(self) -> tuple[int, int, int] | None:
         selection = self.results_tree.selection()
         if not selection:
             return None
         values = self.results_tree.item(selection[0], "values")
-        return int(values[1]), int(values[2])
+        return int(values[0]), int(values[1]), int(values[2])
 
     def _get_inputs(self) -> tuple[int, int, int] | None:
         try:
@@ -441,13 +505,14 @@ class SeedExplorer(tk.Tk):
             return None
 
     def open_map(self) -> None:
-        values = self._get_inputs()
-        if values is None:
-            return
-        seed, x, z = values
-        selected = self._selected_coordinates()
+        selected = self._selected_result()
         if selected is not None:
-            x, z = selected
+            seed, x, z = selected
+        else:
+            values = self._get_inputs()
+            if values is None:
+                return
+            seed, x, z = values
         url = build_chunkbase_url(seed, x, z)
         if not webbrowser.open_new_tab(url):
             messagebox.showerror(
@@ -458,19 +523,28 @@ class SeedExplorer(tk.Tk):
             )
 
     def copy_seed(self) -> None:
-        values = self._get_inputs()
-        if values is None:
-            return
+        selected = self._selected_result()
+        if selected is not None:
+            seed = selected[0]
+        else:
+            values = self._get_inputs()
+            if values is None:
+                return
+            seed = values[0]
         self.clipboard_clear()
-        self.clipboard_append(str(values[0]))
+        self.clipboard_append(str(seed))
         self.update()
         messagebox.showinfo("Seed copiada", "La seed está en el portapapeles.", parent=self)
 
     def copy_teleport(self) -> None:
-        values = self._get_inputs()
-        if values is None:
-            return
-        _seed, x, z = values
+        selected = self._selected_result()
+        if selected is not None:
+            _seed, x, z = selected
+        else:
+            values = self._get_inputs()
+            if values is None:
+                return
+            _seed, x, z = values
         selected = self._selected_coordinates()
         if selected is not None:
             x, z = selected
