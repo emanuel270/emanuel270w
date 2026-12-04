@@ -1,55 +1,55 @@
-# Bedrock Seed Explorer (estimador)
+# Bedrock Seed Explorer
 
-Aplicación de escritorio para Windows 10/11, implementada en Python y Tkinter. Incluye una búsqueda paralela por lotes, puntuación y exportación CSV, un mapa isométrico manipulable y acciones para copiar una seed y preparar un comando `/tp`.
+Aplicación de escritorio para Windows y Linux que abre el mapa de semillas de Chunkbase con Bedrock seleccionado. La app no inventa ubicaciones ni simula biomas: los datos cartográficos se muestran en el servicio externo.
 
-## Limitación importante
+## Alcance y exactitud
 
-Esta versión **no implementa ni reproduce la generación de Minecraft Bedrock 1.21+**. No hay un motor verificado de biomas, aldeas, herrerías ni spawn: las coincidencias, coordenadas, puntuaciones, biomas y alturas son sintéticos/heurísticos. No se debe interpretar un resultado como una seed que tenga una aldea o herrería real. Verifica cada seed creando el mundo en Minecraft.
+El repositorio no incluye un motor local verificado que reproduzca la generación de mundo de Minecraft Bedrock 1.21+. Por ejemplo, el proyecto público [MC-SeedFinder](https://github.com/doublegate/MC-SeedFinder) documenta que la generación de mundo Bedrock no está implementada. Por ello, esta app elimina las coincidencias y el terreno sintéticos y usa Chunkbase para mostrar el mapa real disponible allí.
 
-Del mismo modo, el programa no alcanza ni promete trillones de seeds por segundo. Utiliza procesos de CPU para aprovechar varios núcleos, pero Python, el filtrado y el hardware disponible limitan la velocidad. SIMD/GPU no están implementados. El objetivo es una base funcional para explorar la interfaz y, en el futuro, conectar un motor de generación Bedrock validado.
+Chunkbase proporciona el mapa, sus datos y sus versiones compatibles. La disponibilidad de estructuras depende de su cobertura y de que se seleccione la versión correcta. El mapa puede mostrar aldeas, pero no verifica los edificios internos ni garantiza una herrería. Confirma la aldea dentro de Minecraft antes de confiar en ella.
 
-## Ejecutar desde el código
+La app no busca automáticamente entre todas las seeds ni asegura hallar una aldea con herrería: permite introducir una seed, abre el mapa externo en el navegador predeterminado y copia la seed o un comando `/tp` para las coordenadas que indiques.
 
-1. Instala Python 3.10 o posterior para Windows y activa la opción de añadirlo al `PATH`.
-2. Descarga o clona este proyecto y abre una terminal en su carpeta.
-3. (Opcional) Crea un entorno: `py -m venv .venv` y actívalo con `.venv\Scripts\activate`.
-4. Ejecuta `py app.py`.
+## Usar la app
 
-Tkinter forma parte de la distribución estándar de Python para Windows.
+1. Abre Bedrock Seed Explorer.
+2. Escribe la seed de tu mundo y, si quieres, unas coordenadas iniciales X/Z.
+3. Pulsa **Abrir mapa real**. Chunkbase se abrirá en el navegador con **Bedrock** y **Overworld** seleccionados.
+4. Comprueba en Chunkbase la versión del mundo y las estructuras señaladas. Verifica una posible herrería explorando la aldea en el juego.
+5. **Copiar seed** copia la seed introducida. **Copiar /tp** copia `/tp @s X 100 Z` usando las coordenadas introducidas; no son coordenadas descubiertas por la app.
 
-## Crear el instalador `.exe` en Windows 10/11
+Se necesita conexión a internet y un navegador predeterminado para consultar Chunkbase.
 
-La forma más sencilla en Windows es instalar Python 3.10+ de 64 bits, [Inno Setup 6](https://jrsoftware.org/isdl.php) y Microsoft Edge WebView2 Runtime, y luego hacer doble clic en `build_windows.bat`. (WebView2 suele estar instalado con Microsoft Edge en Windows 10/11.) El script crea un entorno virtual, genera los iconos a partir del logo incluido, instala PyInstaller y empaqueta la app en un único ejecutable dentro de `dist\BedrockSeedExplorer-Setup.exe`. La app incluye el logo y botones visualmente renovados. Al terminar la instalación, se inicia la app directamente; también queda disponible desde un acceso en Inicio y, opcionalmente, desde el escritorio.
+## Instalar en Windows 10/11
 
-También puedes compilar manualmente en Windows (PyInstaller no genera un ejecutable Windows al ejecutarse en Linux/macOS):
+Descarga `BedrockSeedExplorer-Setup.exe` desde [GitHub Releases](https://github.com/emanuel270/emanuel270w/releases), ejecútalo y sigue el asistente. Añade el acceso de la app al menú Inicio y permite crear uno en el escritorio.
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python tools\make_icon.py
-pyinstaller --noconfirm --clean --onefile --windowed --collect-all webview --collect-all pythonnet --collect-all clr_loader --icon=assets\app.ico --add-data "assets\app.ico;assets" --add-data "assets\logo.png;assets" --name BedrockSeedExplorer app.py
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss
+Para compilar en Windows, instala Python 3.10+ de 64 bits e [Inno Setup 6](https://jrsoftware.org/isdl.php), luego ejecuta `build_windows.bat`. El instalador queda en `dist\BedrockSeedExplorer-Setup.exe`.
+
+## Instalar en Debian/Ubuntu Linux
+
+Descarga `bedrock-seed-explorer_1.0.7_amd64.deb` desde [GitHub Releases](https://github.com/emanuel270/emanuel270w/releases) e instala con:
+
+```bash
+sudo apt install ./bedrock-seed-explorer_1.0.7_amd64.deb
 ```
 
-El instalador final queda en `dist\BedrockSeedExplorer-Setup.exe`. Distribuye ese instalador; tras instalar, usa el acceso directo en Inicio o escritorio para abrir la app.
+La app aparecerá en el menú de aplicaciones. Para quitarla:
 
-El workflow de GitHub Actions `.github/workflows/build-windows.yml` compila y publica el instalador como artefacto descargable en cada ejecución manual. Al publicar una etiqueta `v*`, también lo adjunta automáticamente al GitHub Release correspondiente.
+```bash
+sudo apt remove bedrock-seed-explorer
+```
 
-La app incluye accesos a [mi aplicación web](https://emanuel270.github.io/), su [repositorio](https://github.com/emanuel270/emanuel270.github.io) y el [canal de YouTube fxbys](https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig).
+El paquete publicado es para Linux de 64 bits (amd64). Para construirlo desde el código se necesita Python 3.10+, Tkinter, PyInstaller, Pillow y `dpkg-deb`; ejecuta `bash tools/build_linux_deb.sh`.
 
-### Chunkbase
+## Pruebas
 
-Selecciona una seed y pulsa **Chunkbase WebView2** para abrir Seed Map en una ventana WebView2 propia con la seed Bedrock y las coordenadas propuestas. La ventana se ejecuta en un proceso separado para convivir con la interfaz Tkinter.
+```bash
+python -m unittest -v test_app.py
+```
 
-Chunkbase bloquea la inserción del sitio en un panel y no ofrece una API pública de verificación integrada aquí. El visor facilita la comprobación manual, pero no confirma desde la app que exista la estructura ni que la aldea tenga herrería. El visor 3D de la app continúa siendo una visualización sintética independiente; no se presenta como mapa 3D generado por Chunkbase.
+## Enlaces
 
-## Uso
-
-- Indica seed inicial, cantidad y radio de búsqueda; pulsa **Buscar**. El proceso usa varios núcleos y permite pausar, reanudar o detener.
-- Selecciona una fila para visualizar el terreno sintético. Arrastra para rotar, arrastra con el botón derecho para desplazar y usa la rueda para acercar/alejar.
-- La lista muestra las 2.000 mejores estimaciones encontradas y la velocidad aproximada de búsqueda; **Exportar CSV** exporta esa misma lista.
-- **Copiar seed** copia el valor seleccionado. **Probar en Minecraft** también copia la seed y presenta un `/tp @s X 100 Z` para pegar en el juego. La coordenada se genera de manera heurística y puede no corresponder a una aldea real.
-
-Las columnas con asterisco y los marcadores del mapa son estimaciones, no resultados contrastados con Bedrock.
+- [Mi web](https://emanuel270.github.io/)
+- [Repositorio de la web](https://github.com/emanuel270/emanuel270.github.io)
+- [Canal de YouTube fxbys](https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig)

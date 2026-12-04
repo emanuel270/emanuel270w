@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Bedrock Seed Explorer
+Comment=Open a real Bedrock seed map in Chunkbase
+Exec=/opt/bedrock-seed-explorer/BedrockSeedExplorer
+Icon=bedrock-seed-explorer
+Terminal=false
+Categories=Game;Utility;
+StartupNotify=true

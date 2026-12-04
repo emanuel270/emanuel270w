@@ -1,4 +1,4 @@
-name: Build Windows installer
+name: Build desktop packages
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -27,7 +27,7 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Run tests
-        run: python -m unittest -v test_worldgen.py test_app.py
+        run: python -m unittest -v test_app.py
 
       - name: Generate application icon
         run: python tools/make_icon.py
@@ -36,7 +36,7 @@ jobs:
         run: choco install innosetup --yes --no-progress
 
       - name: Build single-file application
-        run: pyinstaller --noconfirm --clean --onefile --windowed --collect-all webview --collect-all pythonnet --collect-all clr_loader --icon=assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --name BedrockSeedExplorer app.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --icon=assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --name BedrockSeedExplorer app.py
 
       - name: Build installer
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss'
@@ -48,8 +48,55 @@ jobs:
           path: dist/BedrockSeedExplorer-Setup.exe
           if-no-files-found: error
 
-      - name: Attach installer to GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev python3 python3-venv python3-tk libx11-6 libxext6 libxrender1 libxft2 libfontconfig1 libxcb1 libtk8.6 libtcl8.6
+
+      - name: Create Linux build environment
+        run: |
+          python3 -m venv .venv
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Install Python build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run tests
+        run: .venv/bin/python -m unittest -v test_app.py
+
+      - name: Generate application icons
+        run: .venv/bin/python tools/make_icon.py
+
+      - name: Build Linux .deb package
+        run: bash tools/build_linux_deb.sh
+
+      - name: Upload Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BedrockSeedExplorer-Linux
+          path: dist/bedrock-seed-explorer_1.0.7_amd64.deb
+          if-no-files-found: error
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach Windows and Linux packages to GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,6 +104,8 @@ jobs:
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --title "Bedrock Seed Explorer $GITHUB_REF_NAME" \
-              --notes "Windows installer. The app uses synthetic estimates; it does not reproduce Minecraft Bedrock world generation."
-          gh release upload "$GITHUB_REF_NAME" dist/BedrockSeedExplorer-Setup.exe \
+              --notes "Windows and Linux desktop packages. The app opens Chunkbase's real Bedrock map; data and coverage are provided by Chunkbase."
+          gh release upload "$GITHUB_REF_NAME" \
+            dist/BedrockSeedExplorer-Setup.exe \
+            dist/bedrock-seed-explorer_1.0.7_amd64.deb \
             --repo "$GITHUB_REPOSITORY" --clobber
