@@ -27,7 +27,7 @@ jobs:
           python -m pip install -r requirements.txt
 
       - name: Run tests
-        run: python -m unittest -v test_worldgen.py
+        run: python -m unittest -v test_worldgen.py test_app.py
 
       - name: Generate application icon
         run: python tools/make_icon.py

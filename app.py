@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+from urllib.parse import urlencode
 import webbrowser
 from concurrent.futures import ProcessPoolExecutor
 from tkinter import filedialog, messagebox, ttk
@@ -25,10 +26,23 @@ ACCENT_HOVER = "#6ee7b7"
 WEBSITE_URL = "https://emanuel270.github.io/"
 WEBSITE_REPOSITORY_URL = "https://github.com/emanuel270/emanuel270.github.io"
 YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig"
+CHUNKBASE_SEED_MAP_URL = "https://www.chunkbase.com/apps/seed-map"
 CHUNK_SIZE = 4_000
 MAX_RESULTS = 2_000
 MAP_RADIUS = 320
 GRID_STEP = 20
+
+
+def build_chunkbase_url(seed: int, x: int, z: int) -> str:
+    """Create a Chunkbase Seed Map link for a Bedrock seed and map position."""
+    state = urlencode({
+        "seed": str(seed),
+        "platform": "bedrock",
+        "dimension": "Overworld",
+        "x": str(x),
+        "z": str(z),
+    })
+    return f"{CHUNKBASE_SEED_MAP_URL}#{state}"
 
 
 class SeedExplorer(tk.Tk):
@@ -89,6 +103,10 @@ class SeedExplorer(tk.Tk):
         style.map("Secondary.TButton", background=[("active", "#34465f"), ("pressed", "#1e293b")])
         style.configure("Danger.TButton", background="#7f1d2d", foreground="#fecdd3")
         style.map("Danger.TButton", background=[("active", "#9f1239"), ("pressed", "#641629")])
+        style.configure("Viewer.TButton", background="#155e75", foreground="#ecfeff")
+        style.map("Viewer.TButton", background=[("active", "#0e7490"), ("pressed", "#164e63"),
+                                                ("disabled", "#273449")],
+                  foreground=[("disabled", "#718096")])
         style.configure("Link.TButton", background=NAVY, foreground="#7dd3fc",
                         font=("Segoe UI", 9), padding=(8, 6))
         style.map("Link.TButton", background=[("active", "#1e293b")],
@@ -193,10 +211,17 @@ class SeedExplorer(tk.Tk):
         self.canvas.bind("<Button-5>", lambda _event: self._zoom(1 / 1.12))
         actions = ttk.Frame(right, padding=(0, 8, 0, 0))
         actions.grid(row=1, column=0, sticky="ew")
-        ttk.Button(actions, text="▣  Copiar seed", style="Secondary.TButton",
-                   command=self.copy_seed).pack(side="left")
-        ttk.Button(actions, text="◆  Probar en Minecraft", style="Primary.TButton",
-                   command=self.show_teleport).pack(side="left", padx=8)
+        self.copy_button = ttk.Button(actions, text="▣  Copiar seed", style="Secondary.TButton",
+                                       command=self.copy_seed, state="disabled")
+        self.copy_button.pack(side="left")
+        self.minecraft_button = ttk.Button(actions, text="◆  Probar en Minecraft",
+                                           style="Primary.TButton", command=self.show_teleport,
+                                           state="disabled")
+        self.minecraft_button.pack(side="left", padx=(8, 0))
+        self.chunkbase_button = ttk.Button(actions, text="↗  Ver en Chunkbase",
+                                           style="Viewer.TButton", command=self.open_chunkbase,
+                                           state="disabled")
+        self.chunkbase_button.pack(side="left", padx=(8, 0))
         ttk.Label(actions, text="Arrastrar: rotar · botón derecho: mover · rueda: zoom",
                   foreground="#9ca3af").pack(side="right")
 
@@ -257,6 +282,9 @@ class SeedExplorer(tk.Tk):
         self.search_started_at = time.perf_counter()
         self.tree.delete(*self.tree.get_children())
         self.view_result = None
+        self.copy_button.configure(state="disabled")
+        self.minecraft_button.configure(state="disabled")
+        self.chunkbase_button.configure(state="disabled")
         self.canvas.delete("all")
         self.progress.configure(maximum=count, value=0)
         self.stop_event.clear()
@@ -366,6 +394,9 @@ class SeedExplorer(tk.Tk):
             self.view_result = next(item for item in self.results if item["seed"] == int(values[0]))
         except (StopIteration, ValueError):
             return
+        self.copy_button.configure(state="normal")
+        self.minecraft_button.configure(state="normal")
+        self.chunkbase_button.configure(state="normal")
         self.draw_map()
 
     def draw_map(self) -> None:
@@ -472,6 +503,19 @@ class SeedExplorer(tk.Tk):
             "La coordenada corresponde a una aldea sintética estimada; comprueba manualmente "
             "si existe la aldea y si tiene herrería. Activa los trucos para usar /tp.",
         )
+
+    def open_chunkbase(self) -> None:
+        if not self.view_result:
+            messagebox.showinfo("Sin selección", "Selecciona primero una seed.")
+            return
+        result = self.view_result
+        url = build_chunkbase_url(
+            result["seed"], result["village_x"], result["village_z"]
+        )
+        if not webbrowser.open(url):
+            messagebox.showerror("No se pudo abrir Chunkbase", "Abre este enlace manualmente:\n" + url)
+            return
+        self.status_var.set("Seed y coordenadas abiertos en Chunkbase · verifica la aldea manualmente")
 
     def export_csv(self) -> None:
         if not self.results:

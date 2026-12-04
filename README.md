@@ -39,6 +39,10 @@ El workflow de GitHub Actions `.github/workflows/build-windows.yml` compila y pu
 
 La app incluye accesos a [mi aplicación web](https://emanuel270.github.io/), su [repositorio](https://github.com/emanuel270/emanuel270.github.io) y el [canal de YouTube fxbys](https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig).
 
+### Chunkbase
+
+Selecciona una seed y pulsa **Ver en Chunkbase** para abrir Seed Map con la seed Bedrock y las coordenadas de la aldea propuestas. Chunkbase es una web externa sin una API pública de verificación integrada aquí: el botón abre el mapa directamente, pero no puede confirmar desde la app que exista la estructura ni que la aldea tenga herrería. La búsqueda local sigue siendo sintética; verifica la seed en el mapa y dentro de Minecraft antes de confiar en ella.
+
 ## Uso
 
 - Indica seed inicial, cantidad y radio de búsqueda; pulsa **Buscar**. El proceso usa varios núcleos y permite pausar, reanudar o detener.
