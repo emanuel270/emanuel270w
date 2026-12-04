@@ -24,6 +24,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(cubiomes_bedrock)
 
 # This pinned upstream revision uses INT_MIN without including limits.h.
+target_compile_features(objects PRIVATE c_std_11)
 if(MSVC)
     target_compile_options(objects PRIVATE /FIlimits.h)
 else()
