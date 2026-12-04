@@ -1,6 +1,6 @@
 import json
 import unittest
-from io import BytesIO
+from io import BytesIO, StringIO
 from threading import Event
 from urllib.error import URLError
 from unittest.mock import patch
@@ -11,12 +11,14 @@ from app import (
     SEEDFINDER_API_URL,
     SeedFinderError,
     build_chunkbase_url,
+    build_village_export_rows,
     build_seedfinder_url,
     fetch_bedrock_villages,
     filter_villages_by_radius,
     iter_random_seed_scans,
     parse_map_inputs,
     parse_seedfinder_results,
+    write_villages_csv,
 )
 
 
@@ -130,6 +132,25 @@ class SeedFinderTests(unittest.TestCase):
         self.assertEqual(calls, [(seed, 0, 0, 300)])
         with self.assertRaises(StopIteration):
             next(search)
+
+    def test_csv_export_includes_seed_coordinates_and_distance_for_auto_matches(self):
+        output = StringIO()
+        rows = build_village_export_rows(
+            seed=1234,
+            center_x=0,
+            center_z=0,
+            radius_blocks=300,
+            villages=[{"name": "village", "x": 30, "z": 40, "distance": 3.1}],
+        )
+        write_villages_csv(output, rows)
+        self.assertEqual(
+            output.getvalue().splitlines(),
+            [
+                "seed,reference_x,reference_z,radius_blocks,structure,x,z,distance_blocks",
+                "1234,0,0,300,village,30,40,50.0",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

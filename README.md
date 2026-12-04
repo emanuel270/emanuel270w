@@ -15,7 +15,8 @@ Al buscar, la seed (introducida o generada automáticamente) y las coordenadas X
 1. Para buscar sin escribir una seed, pulsa **Buscar seeds automáticamente**. Se generan seeds aleatorias y se consultan alrededor del spawn (X=0, Z=0) en un radio de 300 bloques; pulsa **Detener** para terminar.
 2. Para revisar una seed conocida, escríbela junto con X/Z y el radio, y pulsa **Buscar aldeas**.
 3. Selecciona un resultado para copiar su seed, abrir Chunkbase o copiar `/tp @s X 100 Z`.
-4. El escaneo confirma ubicaciones de aldeas, no herrerías. Verifica los edificios dentro de Minecraft.
+4. **Exportar CSV** guarda los resultados con sus seeds, coordenadas y distancias.
+5. El escaneo confirma ubicaciones de aldeas, no herrerías. Verifica los edificios dentro de Minecraft.
 
 El radio manual se filtra en bloques; SeedFinder recibe el radio redondeado hacia arriba a chunks (16 bloques) y la app descarta los resultados fuera del radio exacto. La búsqueda aleatoria siempre usa 300 bloques alrededor de 0,0.
 
@@ -40,6 +41,13 @@ sudo apt remove bedrock-seed-explorer
 ```
 
 El paquete es para Linux de 64 bits (amd64). Para construirlo desde el código se necesita Python 3.10+, Tkinter, PyInstaller, Pillow y `dpkg-deb`; ejecuta `bash tools/build_linux_deb.sh`.
+
+## Versión beta
+
+La versión preliminar `1.1.0-beta.1` añade exportación CSV para los resultados de la búsqueda manual y automática. Al ser beta, puede contener errores; pruébala antes de depender de ella:
+
+- [Instalador beta para Windows](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/BedrockSeedExplorer-Setup.exe)
+- [Paquete beta Debian/Ubuntu amd64](https://github.com/emanuel270/emanuel270w/releases/download/v1.1.0-beta.1/bedrock-seed-explorer_1.1.0.beta.1_amd64.deb)
 
 ## SeedFinder
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import math
 import os
@@ -9,8 +10,8 @@ import sys
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
-from typing import Callable, Iterator, TypedDict
+from tkinter import filedialog, messagebox, ttk
+from typing import Callable, Iterator, TextIO, TypedDict
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -39,6 +40,17 @@ class VillageResult(TypedDict):
     x: int
     z: int
     distance: int | float
+
+
+class VillageExportRow(TypedDict):
+    seed: int
+    reference_x: int
+    reference_z: int
+    radius_blocks: int
+    structure: str
+    x: int
+    z: int
+    distance_blocks: str
 
 
 def build_chunkbase_url(seed: int, x: int = 0, z: int = 0) -> str:
@@ -168,6 +180,39 @@ def iter_random_seed_scans(
             break
 
 
+def build_village_export_rows(
+    seed: int,
+    center_x: int,
+    center_z: int,
+    radius_blocks: int,
+    villages: list[VillageResult],
+) -> list[VillageExportRow]:
+    rows: list[VillageExportRow] = []
+    for village in villages:
+        distance = math.hypot(village["x"] - center_x, village["z"] - center_z)
+        rows.append({
+            "seed": seed,
+            "reference_x": center_x,
+            "reference_z": center_z,
+            "radius_blocks": radius_blocks,
+            "structure": village["name"],
+            "x": village["x"],
+            "z": village["z"],
+            "distance_blocks": f"{distance:.1f}",
+        })
+    return rows
+
+
+def write_villages_csv(output: TextIO, rows: list[VillageExportRow]) -> None:
+    columns = (
+        "seed", "reference_x", "reference_z", "radius_blocks",
+        "structure", "x", "z", "distance_blocks",
+    )
+    writer = csv.DictWriter(output, fieldnames=columns)
+    writer.writeheader()
+    writer.writerows(rows)
+
+
 class SeedExplorer(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
@@ -181,6 +226,7 @@ class SeedExplorer(tk.Tk):
         self._auto_stop_event = threading.Event()
         self._auto_running = False
         self._auto_error: str | None = None
+        self._export_rows: list[VillageExportRow] = []
         self._set_app_icon()
         self._build_ui()
         self.after(100, self._poll_scan_queue)
@@ -281,6 +327,8 @@ class SeedExplorer(tk.Tk):
                    command=self.copy_seed).pack(side="left", padx=(10, 0))
         ttk.Button(buttons, text="⌘  Copiar /tp", style="Secondary.TButton",
                    command=self.copy_teleport).pack(side="left", padx=(10, 0))
+        ttk.Button(buttons, text="⇩  Exportar CSV", style="Secondary.TButton",
+                   command=self.export_csv).pack(side="left", padx=(10, 0))
 
         results = ttk.LabelFrame(self, text="  RESULTADOS DE SEEDFINDER  ", padding=(16, 12))
         auto_card = ttk.LabelFrame(self, text="  BÚSQUEDA AUTOMÁTICA SIN INTRODUCIR SEED  ",
@@ -367,6 +415,7 @@ class SeedExplorer(tk.Tk):
         seed, x, z, radius = values
         self.scan_button.configure(state="disabled")
         self.auto_start_button.configure(state="disabled")
+        self._export_rows = []
         self.results_tree.delete(*self.results_tree.get_children())
         self.scan_status.set("Consultando SeedFinder… La seed y las coordenadas se envían a su API.")
 
@@ -396,6 +445,7 @@ class SeedExplorer(tk.Tk):
             messagebox.showerror("Error de SeedFinder", str(payload), parent=self)
         else:
             villages, seed, x, z, radius = payload
+            self._export_rows = build_village_export_rows(seed, x, z, radius, villages)
             self.results_tree.delete(*self.results_tree.get_children())
             for village in villages:
                 distance = math.sqrt((village["x"] - x) ** 2 + (village["z"] - z) ** 2)
@@ -420,6 +470,7 @@ class SeedExplorer(tk.Tk):
         self._auto_running = True
         self._auto_error = None
         self._auto_stop_event.clear()
+        self._export_rows = []
         self.results_tree.delete(*self.results_tree.get_children())
         self.scan_button.configure(state="disabled")
         self.auto_start_button.configure(state="disabled")
@@ -463,6 +514,11 @@ class SeedExplorer(tk.Tk):
             elif outcome == "progress":
                 seed, attempts, matches, villages = payload
                 if villages:
+                    self._export_rows.extend(
+                        build_village_export_rows(
+                            seed, 0, 0, AUTO_SEARCH_RADIUS_BLOCKS, villages,
+                        ),
+                    )
                     for village in villages:
                         distance = math.hypot(village["x"], village["z"])
                         self.results_tree.insert(
@@ -489,6 +545,35 @@ class SeedExplorer(tk.Tk):
                         f"{matches} seeds con aldeas dentro de {AUTO_SEARCH_RADIUS_BLOCKS} bloques."
                     )
         self.after(100, self._poll_auto_queue)
+
+    def export_csv(self) -> None:
+        if not self._export_rows:
+            messagebox.showwarning(
+                "Sin resultados",
+                "Primero realiza una búsqueda de aldeas para exportar sus resultados.",
+                parent=self,
+            )
+            return
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="Exportar resultados de aldeas",
+            initialfile="bedrock-seed-results.csv",
+            defaultextension=".csv",
+            filetypes=(("Archivo CSV", "*.csv"),),
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as output:
+                write_villages_csv(output, self._export_rows)
+        except OSError as exc:
+            messagebox.showerror(
+                "No se pudo exportar",
+                f"No se pudo guardar el archivo CSV:\n{exc}",
+                parent=self,
+            )
+            return
+        messagebox.showinfo("Exportación completa", f"Resultados guardados en:\n{path}", parent=self)
 
     def _selected_result(self) -> tuple[int, int, int] | None:
         selection = self.results_tree.selection()
@@ -545,9 +630,6 @@ class SeedExplorer(tk.Tk):
             if values is None:
                 return
             _seed, x, z = values
-        selected = self._selected_coordinates()
-        if selected is not None:
-            x, z = selected
         command = f"/tp @s {x} 100 {z}"
         self.clipboard_clear()
         self.clipboard_append(command)
