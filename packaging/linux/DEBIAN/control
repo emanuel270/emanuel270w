@@ -1,10 +1,10 @@
 Package: bedrock-seed-explorer
-Version: 1.1.0~beta.1
+Version: 1.2.0~beta.1
 Section: games
 Priority: optional
 Architecture: amd64
 Depends: libx11-6, libxext6, libxrender1, libxft2, libfontconfig1, libxcb1, libtk8.6, libtcl8.6
 Maintainer: Fxbys Vezla
 Description: Bedrock Seed Explorer desktop app
- Scans nearby Bedrock villages using the SeedFinder service for the
- seed and coordinates entered by the user.
+ Scans nearby Minecraft Bedrock villages locally with cubiomes-bedrock
+ for seeds and coordinates entered by the user.

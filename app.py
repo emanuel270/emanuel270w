@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import csv
-import json
+import ctypes
 import math
 import os
 import queue
@@ -12,27 +12,26 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Iterator, TextIO, TypedDict
-from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 APP_TITLE = "Bedrock Seed Explorer"
 NAVY = "#111827"
 PANEL = "#172235"
 CHUNKBASE_SEED_MAP_URL = "https://www.chunkbase.com/apps/seed-map"
-SEEDFINDER_API_URL = "https://api.mineseedfinder.com/scan/bedrock"
+CUBIOMES_VERSION = "1.21.60"
 WEBSITE_URL = "https://emanuel270.github.io/"
 WEBSITE_REPOSITORY_URL = "https://github.com/emanuel270/emanuel270.github.io"
 YOUTUBE_CHANNEL_URL = "https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig"
 MIN_SEED = -(1 << 63)
 MAX_SEED = (1 << 63) - 1
+UINT64_MASK = (1 << 64) - 1
 MAX_RADIUS_BLOCKS = 4096
 AUTO_SEARCH_RADIUS_BLOCKS = 300
-AUTO_SEARCH_INTERVAL_SECONDS = 1.2
+AUTO_SEARCH_BATCH_SIZE = 256
 
 
-class SeedFinderError(Exception):
-    """A user-displayable error returned while querying SeedFinder."""
+class CubiomesEngineError(Exception):
+    """A user-displayable error returned by the local cubiomes engine."""
 
 
 class VillageResult(TypedDict):
@@ -40,6 +39,14 @@ class VillageResult(TypedDict):
     x: int
     z: int
     distance: int | float
+
+
+class SeedVillageMatch(TypedDict):
+    seed: int
+    village_x: int
+    village_z: int
+    reference_x: int
+    reference_z: int
 
 
 class VillageExportRow(TypedDict):
@@ -51,6 +58,16 @@ class VillageExportRow(TypedDict):
     x: int
     z: int
     distance_blocks: str
+
+
+class _NativeVillageMatch(ctypes.Structure):
+    _fields_ = [
+        ("seed", ctypes.c_int64),
+        ("village_x", ctypes.c_int32),
+        ("village_z", ctypes.c_int32),
+        ("reference_x", ctypes.c_int32),
+        ("reference_z", ctypes.c_int32),
+    ]
 
 
 def build_chunkbase_url(seed: int, x: int = 0, z: int = 0) -> str:
@@ -77,72 +94,118 @@ def parse_map_inputs(seed_text: str, x_text: str, z_text: str) -> tuple[int, int
     return seed, x, z
 
 
-def build_seedfinder_url(seed: int, x: int, z: int, radius_blocks: int) -> str:
-    """Build a Bedrock village scan request; SeedFinder measures radius in chunks."""
-    radius_chunks = math.ceil(radius_blocks / 16)
-    params = urlencode({
-        "seed": str(seed),
-        "x": str(x),
-        "z": str(z),
-        "radius": str(radius_chunks),
-        "max": "100",
-        "types": "5",
-    })
-    return f"{SEEDFINDER_API_URL}?{params}"
+class CubiomesEngine:
+    def __init__(self) -> None:
+        library_name = (
+            "seedfinder_native.dll" if sys.platform == "win32"
+            else "libseedfinder_native.dylib" if sys.platform == "darwin"
+            else "libseedfinder_native.so"
+        )
+        bundle_root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        candidates = [
+            os.path.join(bundle_root, library_name),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "build", "native", "bin", library_name),
+        ]
+        library_path = next((path for path in candidates if os.path.isfile(path)), None)
+        if library_path is None:
+            raise CubiomesEngineError(
+                "No se encontró el motor nativo cubiomes-bedrock. "
+                "Compílalo con CMake (consulta README.md) y vuelve a iniciar la búsqueda."
+            )
+        try:
+            self._library = ctypes.CDLL(library_path)
+        except OSError as exc:
+            raise CubiomesEngineError(
+                f"No se pudo cargar el motor nativo {library_name}: {exc}"
+            ) from exc
 
+        self._scan = self._library.seedfinder_scan_villages
+        self._scan.argtypes = [
+            ctypes.c_uint64,
+            ctypes.c_uint32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_uint32,
+            ctypes.POINTER(_NativeVillageMatch),
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        self._scan.restype = ctypes.c_int32
 
-def parse_seedfinder_results(payload: object) -> list[VillageResult]:
-    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-        raise SeedFinderError("El API devolvió una respuesta con un formato inesperado.")
+    def scan_seed(
+        self,
+        seed: int,
+        center_x: int,
+        center_z: int,
+        radius_blocks: int,
+    ) -> list[VillageResult]:
+        matches = self.scan_batch(
+            seed & UINT64_MASK, 1, center_x, center_z, radius_blocks, False, 1,
+        )
+        return [
+            {
+                "name": "village",
+                "x": item["village_x"],
+                "z": item["village_z"],
+                "distance": math.hypot(
+                    item["village_x"] - center_x, item["village_z"] - center_z,
+                ),
+            }
+            for item in matches
+        ]
 
-    results: list[VillageResult] = []
-    for item in payload["results"]:
-        if (
-            not isinstance(item, dict)
-            or not isinstance(item.get("name"), str)
-            or not isinstance(item.get("x"), int)
-            or isinstance(item.get("x"), bool)
-            or not isinstance(item.get("z"), int)
-            or isinstance(item.get("z"), bool)
-            or not isinstance(item.get("distance"), (int, float))
-            or isinstance(item.get("distance"), bool)
-        ):
-            raise SeedFinderError("El API devolvió una ubicación de aldea inválida.")
-        results.append({
-            "name": item["name"],
-            "x": item["x"],
-            "z": item["z"],
-            "distance": item["distance"],
-        })
-    return results
-
-
-def fetch_bedrock_villages(
-    seed: int,
-    x: int,
-    z: int,
-    radius_blocks: int,
-) -> list[VillageResult]:
-    request = Request(
-        build_seedfinder_url(seed, x, z, radius_blocks),
-        headers={"User-Agent": "BedrockSeedExplorer/1.1"},
-    )
-    try:
-        with urlopen(request, timeout=20) as response:
-            data = response.read(1_000_001)
-    except HTTPError as exc:
-        raise SeedFinderError(f"SeedFinder respondió con el error HTTP {exc.code}.") from exc
-    except OSError as exc:
-        reason = getattr(exc, "reason", str(exc))
-        raise SeedFinderError(f"No se pudo conectar con SeedFinder: {reason}") from exc
-
-    if len(data) > 1_000_000:
-        raise SeedFinderError("La respuesta de SeedFinder supera el tamaño permitido.")
-    try:
-        payload = json.loads(data)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise SeedFinderError("SeedFinder devolvió JSON inválido.") from exc
-    return parse_seedfinder_results(payload)
+    def scan_batch(
+        self,
+        first_seed: int,
+        seed_count: int,
+        center_x: int = 0,
+        center_z: int = 0,
+        radius_blocks: int = AUTO_SEARCH_RADIUS_BLOCKS,
+        use_spawn: bool = True,
+        thread_count: int | None = None,
+    ) -> list[SeedVillageMatch]:
+        if not 1 <= seed_count <= AUTO_SEARCH_BATCH_SIZE:
+            raise ValueError(f"El lote debe contener de 1 a {AUTO_SEARCH_BATCH_SIZE} seeds.")
+        output = (_NativeVillageMatch * seed_count)()
+        checked = ctypes.c_uint32()
+        result_count = self._scan(
+            ctypes.c_uint64(first_seed & UINT64_MASK),
+            ctypes.c_uint32(seed_count),
+            ctypes.c_int32(center_x),
+            ctypes.c_int32(center_z),
+            ctypes.c_int32(radius_blocks),
+            ctypes.c_int32(use_spawn),
+            ctypes.c_uint32(thread_count or (os.cpu_count() or 1)),
+            output,
+            ctypes.c_uint32(seed_count),
+            ctypes.byref(checked),
+        )
+        if result_count < 0:
+            errors = {
+                -1: "El motor recibió parámetros no válidos.",
+                -2: "El búfer de resultados del motor es demasiado pequeño.",
+                -3: f"El motor no tiene datos de aldeas para Bedrock {CUBIOMES_VERSION}.",
+                -4: "No se pudieron iniciar los trabajadores del motor.",
+                -5: "El motor terminó por un error interno.",
+            }
+            raise CubiomesEngineError(errors.get(result_count, f"Error nativo {result_count}."))
+        if checked.value != seed_count:
+            raise CubiomesEngineError(
+                f"El motor procesó {checked.value} de {seed_count} seeds solicitadas."
+            )
+        return [
+            {
+                "seed": output[index].seed,
+                "village_x": output[index].village_x,
+                "village_z": output[index].village_z,
+                "reference_x": output[index].reference_x,
+                "reference_z": output[index].reference_z,
+            }
+            for index in range(result_count)
+        ]
 
 
 def filter_villages_by_radius(
@@ -162,22 +225,19 @@ def filter_villages_by_radius(
     )
 
 
-def iter_random_seed_scans(
+def iter_native_seed_scans(
     stop_event: threading.Event,
-    scan: Callable[[int, int, int, int], list[VillageResult]] | None = None,
-) -> Iterator[tuple[int, int, list[VillageResult]]]:
-    scan_seed = scan or fetch_bedrock_villages
+    scan_batch: Callable[[int, int], list[SeedVillageMatch]],
+    first_seed: int,
+    batch_size: int = AUTO_SEARCH_BATCH_SIZE,
+) -> Iterator[tuple[int, list[SeedVillageMatch]]]:
+    cursor = first_seed & UINT64_MASK
     attempts = 0
     while not stop_event.is_set():
-        seed = secrets.randbelow(MAX_SEED - MIN_SEED + 1) + MIN_SEED
-        villages = scan_seed(seed, 0, 0, AUTO_SEARCH_RADIUS_BLOCKS)
-        nearby = filter_villages_by_radius(
-            villages, 0, 0, AUTO_SEARCH_RADIUS_BLOCKS,
-        )
-        attempts += 1
-        yield seed, attempts, nearby
-        if stop_event.wait(AUTO_SEARCH_INTERVAL_SECONDS):
-            break
+        matches = scan_batch(cursor, batch_size)
+        attempts += batch_size
+        yield attempts, matches
+        cursor = (cursor + batch_size) & UINT64_MASK
 
 
 def build_village_export_rows(
@@ -282,9 +342,10 @@ class SeedExplorer(tk.Tk):
         title_block.pack(side="left", fill="y")
         ttk.Label(title_block, text="BEDROCK SEED EXPLORER",
                   font=("Segoe UI", 19, "bold"), foreground="#f8fafc").pack(anchor="w", pady=(5, 0))
-        ttk.Label(title_block, text="Escanea aldeas Bedrock con SeedFinder",
+        ttk.Label(title_block, text="Escanea aldeas Bedrock con un motor nativo local",
                   foreground="#94a3b8").pack(anchor="w", pady=(3, 0))
-        ttk.Label(header, text="SEEDFINDER · BEDROCK", foreground="#a7f3d0",
+        ttk.Label(header, text=f"CUBIOMES · BEDROCK {CUBIOMES_VERSION}",
+                  foreground="#a7f3d0",
                   background="#12352f", padding=(12, 8),
                   font=("Segoe UI Semibold", 9)).pack(side="right", pady=12)
 
@@ -292,8 +353,8 @@ class SeedExplorer(tk.Tk):
         card.pack(fill="x", padx=24, pady=(8, 14))
         ttk.Label(
             card,
-            text="SeedFinder consulta la ubicación de aldeas para la seed introducida. "
-                 "También puedes buscar seeds aleatorias sin escribir una seed.",
+            text="El motor local calcula aldeas viables para la seed introducida. "
+                 "También puedes escanear seeds automáticamente cerca del spawn.",
             wraplength=800, foreground="#cbd5e1",
         ).grid(row=0, column=0, columnspan=8, sticky="w", pady=(0, 16))
 
@@ -330,15 +391,16 @@ class SeedExplorer(tk.Tk):
         ttk.Button(buttons, text="⇩  Exportar CSV", style="Secondary.TButton",
                    command=self.export_csv).pack(side="left", padx=(10, 0))
 
-        results = ttk.LabelFrame(self, text="  RESULTADOS DE SEEDFINDER  ", padding=(16, 12))
+        results = ttk.LabelFrame(self, text="  RESULTADOS DE CUBIOMES-BEDROCK  ",
+                                 padding=(16, 12))
         auto_card = ttk.LabelFrame(self, text="  BÚSQUEDA AUTOMÁTICA SIN INTRODUCIR SEED  ",
                                    padding=(16, 12))
         auto_card.pack(fill="x", padx=24, pady=(0, 12))
         ttk.Label(
             auto_card,
-            text="Genera seeds aleatorias y busca aldeas a 300 bloques del spawn. "
-                 "Usa la API externa a un máximo aproximado de 50 consultas/minuto; "
-                 "no detecta herrerías. Detén la búsqueda cuando quieras.",
+            text="Escanea lotes de seeds localmente y busca aldeas viables en un radio de "
+                 "300 bloques del spawn calculado. Usa varios núcleos de CPU, no requiere "
+                 "internet y se detiene al terminar el lote actual. No confirma herrerías.",
             wraplength=850, foreground="#cbd5e1",
         ).pack(anchor="w", pady=(0, 8))
         auto_buttons = ttk.Frame(auto_card)
@@ -386,7 +448,7 @@ class SeedExplorer(tk.Tk):
         ):
             ttk.Button(footer, text=f"↗ {label}", style="Link.TButton",
                        command=lambda target=url: webbrowser.open_new_tab(target)).pack(side="left")
-        ttk.Label(footer, text="SeedFinder API · consulta externa",
+        ttk.Label(footer, text=f"Motor local · Bedrock {CUBIOMES_VERSION}",
                   foreground="#64748b").pack(side="right")
         self.seed_entry.focus_set()
 
@@ -417,13 +479,13 @@ class SeedExplorer(tk.Tk):
         self.auto_start_button.configure(state="disabled")
         self._export_rows = []
         self.results_tree.delete(*self.results_tree.get_children())
-        self.scan_status.set("Consultando SeedFinder… La seed y las coordenadas se envían a su API.")
+        self.scan_status.set("Calculando aldeas localmente con cubiomes-bedrock…")
 
         def worker() -> None:
             try:
-                villages = fetch_bedrock_villages(seed, x, z, radius)
+                villages = CubiomesEngine().scan_seed(seed, x, z, radius)
                 nearby = filter_villages_by_radius(villages, x, z, radius)
-            except SeedFinderError as exc:
+            except CubiomesEngineError as exc:
                 self._scan_queue.put(("error", str(exc)))
             else:
                 self._scan_queue.put(("success", (nearby, seed, x, z, radius)))
@@ -441,8 +503,8 @@ class SeedExplorer(tk.Tk):
         if not self._auto_running:
             self.auto_start_button.configure(state="normal")
         if outcome == "error":
-            self.scan_status.set(f"Error al consultar SeedFinder: {payload}")
-            messagebox.showerror("Error de SeedFinder", str(payload), parent=self)
+            self.scan_status.set(f"Error del motor local: {payload}")
+            messagebox.showerror("Error del motor local", str(payload), parent=self)
         else:
             villages, seed, x, z, radius = payload
             self._export_rows = build_village_export_rows(seed, x, z, radius, villages)
@@ -456,11 +518,11 @@ class SeedExplorer(tk.Tk):
             if villages:
                 self.scan_status.set(
                     f"{len(villages)} aldea(s) dentro de {radius} bloques de X={x}, Z={z}. "
-                    "La estructura interna no se verifica."
+                    "La herrería no se verifica."
                 )
             else:
                 self.scan_status.set(
-                    f"SeedFinder no encontró aldeas dentro de {radius} bloques de X={x}, Z={z}."
+                    f"No se encontraron aldeas dentro de {radius} bloques de X={x}, Z={z}."
                 )
         self.after(100, self._poll_scan_queue)
 
@@ -475,19 +537,27 @@ class SeedExplorer(tk.Tk):
         self.scan_button.configure(state="disabled")
         self.auto_start_button.configure(state="disabled")
         self.auto_stop_button.configure(state="normal")
-        self.scan_status.set("Generando seeds y consultando SeedFinder…")
+        self.scan_status.set("Preparando el motor local…")
 
         def worker() -> None:
             attempts = 0
             matches = 0
             try:
-                for seed, attempts, villages in iter_random_seed_scans(self._auto_stop_event):
-                    if villages:
-                        matches += 1
+                engine = CubiomesEngine()
+                scan_batch = lambda first_seed, count: engine.scan_batch(
+                    first_seed, count, radius_blocks=AUTO_SEARCH_RADIUS_BLOCKS,
+                    use_spawn=True,
+                )
+                for attempts, found in iter_native_seed_scans(
+                    self._auto_stop_event,
+                    scan_batch,
+                    secrets.randbits(64),
+                ):
+                    matches += len(found)
                     self._auto_queue.put(
-                        ("progress", (seed, attempts, matches, villages)),
+                        ("progress", (attempts, matches, found)),
                     )
-            except SeedFinderError as exc:
+            except CubiomesEngineError as exc:
                 self._auto_queue.put(("error", str(exc)))
             finally:
                 self._auto_queue.put(("finished", (attempts, matches)))
@@ -497,7 +567,7 @@ class SeedExplorer(tk.Tk):
     def stop_auto_search(self) -> None:
         if self._auto_running:
             self.auto_stop_button.configure(state="disabled")
-            self.scan_status.set("Deteniendo al terminar la consulta actual…")
+            self.scan_status.set("Deteniendo al terminar el lote actual…")
             self._auto_stop_event.set()
 
     def _poll_auto_queue(self) -> None:
@@ -510,24 +580,42 @@ class SeedExplorer(tk.Tk):
             if outcome == "error":
                 self._auto_error = str(payload)
                 self._auto_stop_event.set()
-                messagebox.showerror("Error de SeedFinder", self._auto_error, parent=self)
+                messagebox.showerror("Error del motor local", self._auto_error, parent=self)
             elif outcome == "progress":
-                seed, attempts, matches, villages = payload
-                if villages:
-                    self._export_rows.extend(
-                        build_village_export_rows(
-                            seed, 0, 0, AUTO_SEARCH_RADIUS_BLOCKS, villages,
-                        ),
-                    )
-                    for village in villages:
-                        distance = math.hypot(village["x"], village["z"])
+                attempts, matches, found = payload
+                if found:
+                    for match in found:
+                        village = {
+                            "name": "village",
+                            "x": match["village_x"],
+                            "z": match["village_z"],
+                            "distance": math.hypot(
+                                match["village_x"] - match["reference_x"],
+                                match["village_z"] - match["reference_z"],
+                            ),
+                        }
+                        self._export_rows.extend(build_village_export_rows(
+                            match["seed"],
+                            match["reference_x"],
+                            match["reference_z"],
+                            AUTO_SEARCH_RADIUS_BLOCKS,
+                            [village],
+                        ))
+                    for match in found:
+                        distance = math.hypot(
+                            match["village_x"] - match["reference_x"],
+                            match["village_z"] - match["reference_z"],
+                        )
                         self.results_tree.insert(
                             "", "end",
-                            values=(seed, village["x"], village["z"], f"{distance:.1f} bloques"),
+                            values=(
+                                match["seed"], match["village_x"], match["village_z"],
+                                f"{distance:.1f} bloques",
+                            ),
                         )
                 self.scan_status.set(
                     f"Intentos: {attempts} · seeds con aldeas cercanas: {matches} · "
-                    "máximo aproximado 50 consultas/minuto. Se busca alrededor de X=0, Z=0."
+                    "búsqueda local multihilo alrededor del spawn."
                 )
             elif outcome == "finished":
                 attempts, matches = payload

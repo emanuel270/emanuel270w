@@ -1,5 +1,5 @@
 #define AppName "Bedrock Seed Explorer"
-#define AppVersion "1.1.0-beta.1"
+#define AppVersion "1.2.0-beta.1"
 #define AppPublisher "Fxbys Vezla"
 #define AppExeName "BedrockSeedExplorer.exe"
 
@@ -33,6 +33,7 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 
 [Files]
 Source: "dist\BedrockSeedExplorer.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "licenses\cubiomes-bedrock-LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"

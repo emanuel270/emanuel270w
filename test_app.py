@@ -1,23 +1,16 @@
-import json
 import unittest
-from io import BytesIO, StringIO
+from io import StringIO
 from threading import Event
-from urllib.error import URLError
-from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from app import (
     CHUNKBASE_SEED_MAP_URL,
-    SEEDFINDER_API_URL,
-    SeedFinderError,
+    UINT64_MASK,
     build_chunkbase_url,
     build_village_export_rows,
-    build_seedfinder_url,
-    fetch_bedrock_villages,
     filter_villages_by_radius,
-    iter_random_seed_scans,
+    iter_native_seed_scans,
     parse_map_inputs,
-    parse_seedfinder_results,
     write_villages_csv,
 )
 
@@ -63,46 +56,7 @@ class ChunkbaseLinkTests(unittest.TestCase):
         self.assertEqual(parse_map_inputs("-12", "-80", "240"), (-12, -80, 240))
 
 
-class SeedFinderTests(unittest.TestCase):
-    def test_request_rounds_up_blocks_to_chunks_and_selects_bedrock_villages(self):
-        parsed = urlparse(build_seedfinder_url(6666, -32, 48, 300))
-        self.assertEqual(f"{parsed.scheme}://{parsed.netloc}{parsed.path}", SEEDFINDER_API_URL)
-        self.assertEqual(
-            parse_qs(parsed.query),
-            {
-                "seed": ["6666"],
-                "x": ["-32"],
-                "z": ["48"],
-                "radius": ["19"],
-                "max": ["100"],
-                "types": ["5"],
-            },
-        )
-
-    def test_fetch_decodes_seedfinder_village_results(self):
-        response = BytesIO(json.dumps({
-            "results": [{"name": "village", "x": -168, "z": 56, "distance": 10.4}],
-        }).encode())
-        with patch("app.urlopen", return_value=response) as mocked_urlopen:
-            results = fetch_bedrock_villages(6666, 0, 0, 300)
-        self.assertEqual(results, [
-            {"name": "village", "x": -168, "z": 56, "distance": 10.4},
-        ])
-        self.assertEqual(mocked_urlopen.call_args.kwargs["timeout"], 20)
-
-    def test_invalid_api_response_raises_visible_error(self):
-        with self.assertRaisesRegex(SeedFinderError, "formato inesperado"):
-            parse_seedfinder_results({"unexpected": []})
-        with self.assertRaisesRegex(SeedFinderError, "ubicación.*inválida"):
-            parse_seedfinder_results({
-                "results": [{"name": "village", "x": "bad", "z": 4, "distance": 1.0}],
-            })
-
-    def test_network_failure_is_reported_as_seedfinder_error(self):
-        with patch("app.urlopen", side_effect=URLError("offline")):
-            with self.assertRaisesRegex(SeedFinderError, "No se pudo conectar"):
-                fetch_bedrock_villages(6666, 0, 0, 300)
-
+class NativeSearchTests(unittest.TestCase):
     def test_radius_filter_excludes_outside_locations_and_sorts_nearest_first(self):
         villages = [
             {"name": "village", "x": 180, "z": 0, "distance": 11.2},
@@ -115,23 +69,47 @@ class SeedFinderTests(unittest.TestCase):
             [30, 60],
         )
 
-    def test_auto_search_generates_seed_and_returns_village_without_seed_input(self):
+    def test_auto_search_scans_batches_without_seed_input(self):
         stop_event = Event()
         calls = []
 
-        def fake_scan(seed, x, z, radius):
-            calls.append((seed, x, z, radius))
+        def fake_scan(first_seed, count):
+            calls.append((first_seed, count))
             stop_event.set()
-            return [{"name": "village", "x": 30, "z": 40, "distance": 3.1}]
+            return [{
+                "seed": first_seed,
+                "village_x": 30,
+                "village_z": 40,
+                "reference_x": 0,
+                "reference_z": 0,
+            }]
 
-        search = iter_random_seed_scans(stop_event, scan=fake_scan)
-        seed, attempts, villages = next(search)
-        self.assertTrue(-(1 << 63) <= seed < (1 << 63))
-        self.assertEqual(attempts, 1)
-        self.assertEqual(villages[0]["name"], "village")
-        self.assertEqual(calls, [(seed, 0, 0, 300)])
+        search = iter_native_seed_scans(
+            stop_event, scan_batch=fake_scan, first_seed=1234, batch_size=8,
+        )
+        attempts, matches = next(search)
+        self.assertEqual(attempts, 8)
+        self.assertEqual(matches[0]["seed"], 1234)
+        self.assertEqual(calls, [(1234, 8)])
         with self.assertRaises(StopIteration):
             next(search)
+
+    def test_auto_search_cursor_wraps_as_unsigned_64_bit_seed(self):
+        stop_event = Event()
+        calls = []
+
+        def fake_scan(first_seed, count):
+            calls.append((first_seed, count))
+            if len(calls) == 2:
+                stop_event.set()
+            return []
+
+        search = iter_native_seed_scans(
+            stop_event, scan_batch=fake_scan, first_seed=UINT64_MASK - 1, batch_size=2,
+        )
+        self.assertEqual(next(search), (2, []))
+        self.assertEqual(next(search), (4, []))
+        self.assertEqual(calls, [(UINT64_MASK - 1, 2), (0, 2)])
 
     def test_csv_export_includes_seed_coordinates_and_distance_for_auto_matches(self):
         output = StringIO()

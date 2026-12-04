@@ -29,6 +29,12 @@ jobs:
       - name: Run tests
         run: python -m unittest -v test_app.py
 
+      - name: Build native engine
+        run: |
+          cmake -S native -B build/native -A x64
+          cmake --build build/native --config Release
+          ctest --test-dir build/native -C Release --output-on-failure
+
       - name: Generate application icon
         run: python tools/make_icon.py
 
@@ -36,7 +42,7 @@ jobs:
         run: choco install innosetup --yes --no-progress
 
       - name: Build single-file application
-        run: pyinstaller --noconfirm --clean --onefile --windowed --icon=assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --name BedrockSeedExplorer app.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --icon=assets/app.ico --add-data "assets/app.ico;assets" --add-data "assets/logo.png;assets" --add-data "licenses/cubiomes-bedrock-LICENSE.txt;licenses" --add-binary "build/native/bin/seedfinder_native.dll;." --name BedrockSeedExplorer app.py
 
       - name: Build installer
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" setup.iss'
@@ -54,10 +60,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install Linux GUI build dependencies
+      - name: Install Linux GUI and native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev python3 python3-venv python3-tk libx11-6 libxext6 libxrender1 libxft2 libfontconfig1 libxcb1 libtk8.6 libtcl8.6
+          sudo apt-get install -y build-essential cmake dpkg-dev python3 python3-venv python3-tk libx11-6 libxext6 libxrender1 libxft2 libfontconfig1 libxcb1 libtk8.6 libtcl8.6
 
       - name: Create Linux build environment
         run: |
@@ -82,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BedrockSeedExplorer-Linux
-          path: dist/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb
+          path: dist/bedrock-seed-explorer_1.2.0.beta.1_amd64.deb
           if-no-files-found: error
 
   publish-release:
@@ -107,8 +113,8 @@ jobs:
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               "${release_flags[@]}" \
               --title "Bedrock Seed Explorer $GITHUB_REF_NAME" \
-              --notes "Pre-release beta: scans manually entered or generated random seeds, and exports discovered village locations to CSV. It does not confirm blacksmiths."
+              --notes "Scans Minecraft Bedrock 1.21.60 seeds locally with cubiomes-bedrock and exports village locations to CSV. Village coordinates are biome-viable candidates; blacksmith buildings are not confirmed."
           gh release upload "$GITHUB_REF_NAME" \
             dist/BedrockSeedExplorer-Setup.exe \
-            dist/bedrock-seed-explorer_1.1.0~beta.1_amd64.deb \
+            dist/bedrock-seed-explorer_1.2.0.beta.1_amd64.deb \
             --repo "$GITHUB_REPOSITORY" --clobber
