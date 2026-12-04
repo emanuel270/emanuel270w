@@ -1,0 +1,404 @@
+from __future__ import annotations
+
+import csv
+import math
+import multiprocessing
+import os
+import queue
+import threading
+import tkinter as tk
+from concurrent.futures import ProcessPoolExecutor
+from tkinter import filedialog, messagebox, ttk
+from typing import Any
+
+from worldgen import MAX_SEED, MIN_SEED, search_batch, terrain_biome, terrain_height
+
+
+APP_TITLE = "Bedrock Seed Explorer — estimador"
+CHUNK_SIZE = 4_000
+MAX_RESULTS = 2_000
+MAP_RADIUS = 320
+GRID_STEP = 20
+
+
+class SeedExplorer(tk.Tk):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title(APP_TITLE)
+        self.geometry("1280x790")
+        self.minsize(1000, 650)
+        self.configure(bg="#111827")
+
+        self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self.stop_event = threading.Event()
+        self.pause_event = threading.Event()
+        self.pause_event.set()
+        self.search_thread: threading.Thread | None = None
+        self.results: list[dict[str, Any]] = []
+        self.scanned = 0
+        self.target = 0
+        self.view_result: dict[str, Any] | None = None
+        self.camera_angle = 0.55
+        self.zoom = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self.drag_origin: tuple[int, int] | None = None
+
+        self._build_ui()
+        self.after(100, self._poll_events)
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _build_ui(self) -> None:
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure("TFrame", background="#111827")
+        style.configure("TLabel", background="#111827", foreground="#e5e7eb")
+        style.configure("TLabelframe", background="#111827", foreground="#e5e7eb")
+        style.configure("TLabelframe.Label", background="#111827", foreground="#93c5fd")
+        style.configure("TButton", padding=6)
+
+        header = ttk.Frame(self, padding=(14, 12, 14, 8))
+        header.pack(fill="x")
+        ttk.Label(header, text="Bedrock Seed Explorer", font=("Segoe UI", 18, "bold")).pack(side="left")
+        ttk.Label(header, text="Estimaciones heurísticas · verifica cada resultado en Minecraft",
+                  foreground="#fbbf24").pack(side="right", padx=8)
+
+        controls = ttk.LabelFrame(self, text="Búsqueda", padding=10)
+        controls.pack(fill="x", padx=14, pady=(0, 10))
+        self.start_var = tk.StringVar(value="0")
+        self.count_var = tk.StringVar(value="1000000")
+        self.radius_var = tk.StringVar(value="300")
+        fields = (("Seed inicial", self.start_var, 150), ("Cantidad", self.count_var, 130),
+                  ("Radio (bloques)", self.radius_var, 100))
+        for label, variable, width in fields:
+            ttk.Label(controls, text=label).pack(side="left", padx=(0, 5))
+            ttk.Entry(controls, textvariable=variable, width=width // 10).pack(side="left", padx=(0, 14))
+        self.start_button = ttk.Button(controls, text="Buscar", command=self.start_search)
+        self.start_button.pack(side="left", padx=3)
+        self.pause_button = ttk.Button(controls, text="Pausar", command=self.toggle_pause, state="disabled")
+        self.pause_button.pack(side="left", padx=3)
+        self.stop_button = ttk.Button(controls, text="Detener", command=self.stop_search, state="disabled")
+        self.stop_button.pack(side="left", padx=3)
+        ttk.Button(controls, text="Exportar CSV", command=self.export_csv).pack(side="left", padx=(10, 3))
+        self.progress = ttk.Progressbar(controls, mode="determinate", length=180)
+        self.progress.pack(side="right", padx=(8, 2))
+        self.status_var = tk.StringVar(value="Listo")
+        ttk.Label(controls, textvariable=self.status_var, width=34).pack(side="right", padx=8)
+
+        body = ttk.Frame(self, padding=(14, 0, 14, 10))
+        body.pack(fill="both", expand=True)
+        body.columnconfigure(0, weight=3)
+        body.columnconfigure(1, weight=5)
+        body.rowconfigure(0, weight=1)
+
+        left = ttk.Frame(body)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        left.rowconfigure(0, weight=1)
+        left.columnconfigure(0, weight=1)
+        columns = ("seed", "score", "village", "distance", "biome")
+        self.tree = ttk.Treeview(left, columns=columns, show="headings", selectmode="browse")
+        for key, title, width in (
+            ("seed", "Seed", 120), ("score", "Puntos*", 65), ("village", "Aldea* (X,Z)", 115),
+            ("distance", "Dist.*", 55), ("biome", "Bioma*", 130),
+        ):
+            self.tree.heading(key, text=title)
+            self.tree.column(key, width=width, anchor="w")
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        self.tree.bind("<<TreeviewSelect>>", self._select_result)
+        ttk.Label(left, text="* Valores simulados; no representan una generación Bedrock real.",
+                  foreground="#fbbf24", wraplength=350).grid(row=1, column=0, sticky="w", pady=6)
+
+        right = ttk.Frame(body)
+        right.grid(row=0, column=1, sticky="nsew")
+        right.rowconfigure(0, weight=1)
+        right.columnconfigure(0, weight=1)
+        self.canvas = tk.Canvas(right, bg="#0b1220", highlightthickness=1,
+                                highlightbackground="#334155", cursor="crosshair")
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.canvas.bind("<Configure>", lambda _event: self.draw_map())
+        self.canvas.bind("<ButtonPress-1>", self._mouse_down)
+        self.canvas.bind("<B1-Motion>", self._mouse_drag)
+        self.canvas.bind("<ButtonPress-3>", self._mouse_down)
+        self.canvas.bind("<B3-Motion>", self._mouse_pan)
+        self.canvas.bind("<MouseWheel>", self._mouse_wheel)
+        self.canvas.bind("<Button-4>", lambda _event: self._zoom(1.12))
+        self.canvas.bind("<Button-5>", lambda _event: self._zoom(1 / 1.12))
+        actions = ttk.Frame(right, padding=(0, 8, 0, 0))
+        actions.grid(row=1, column=0, sticky="ew")
+        ttk.Button(actions, text="Copiar seed", command=self.copy_seed).pack(side="left")
+        ttk.Button(actions, text="Probar en Minecraft", command=self.show_teleport).pack(side="left", padx=8)
+        ttk.Label(actions, text="Arrastrar: rotar · botón derecho: mover · rueda: zoom",
+                  foreground="#9ca3af").pack(side="right")
+
+        footer = ttk.Label(self, text=(
+            "AVISO: No replica la generación de Bedrock. Las aldeas, herrerías, biomas, spawn y relieve "
+            "son datos sintéticos para exploración visual; comprueba el mundo en el juego."
+        ), foreground="#fca5a5", wraplength=1200)
+        footer.pack(fill="x", padx=16, pady=(0, 10))
+
+    def start_search(self) -> None:
+        if self.search_thread and self.search_thread.is_alive():
+            return
+        try:
+            start = int(self.start_var.get().strip())
+            count = int(self.count_var.get().strip())
+            radius = int(self.radius_var.get().strip())
+            if not MIN_SEED <= start <= MAX_SEED:
+                raise ValueError("La seed debe estar entre -2^63 y 2^63-1.")
+            if count <= 0 or start + count - 1 > MAX_SEED:
+                raise ValueError("La cantidad debe ser positiva y el rango no puede superar 2^63-1.")
+            if not 1 <= radius <= 10_000:
+                raise ValueError("El radio debe estar entre 1 y 10000.")
+        except ValueError as exc:
+            messagebox.showerror("Parámetros inválidos", str(exc))
+            return
+
+        self.results.clear()
+        self.scanned = 0
+        self.target = count
+        self.tree.delete(*self.tree.get_children())
+        self.view_result = None
+        self.canvas.delete("all")
+        self.progress.configure(maximum=count, value=0)
+        self.stop_event.clear()
+        self.pause_event.set()
+        self.start_button.configure(state="disabled")
+        self.pause_button.configure(state="normal", text="Pausar")
+        self.stop_button.configure(state="normal")
+        self.status_var.set("Iniciando procesos...")
+        self.search_thread = threading.Thread(
+            target=self._search_worker, args=(start, count, radius), daemon=True
+        )
+        self.search_thread.start()
+
+    def _search_worker(self, start: int, count: int, radius: int) -> None:
+        workers = max(1, os.cpu_count() or 1)
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                pending = []
+                submitted = start
+                remaining = count
+                while remaining and not self.stop_event.is_set():
+                    self.pause_event.wait()
+                    if self.stop_event.is_set():
+                        break
+                    batch_size = min(CHUNK_SIZE, remaining)
+                    pending.append(pool.submit(search_batch, submitted, batch_size, radius))
+                    submitted += batch_size
+                    remaining -= batch_size
+                    if len(pending) >= workers * 2 or not remaining:
+                        future = pending.pop(0)
+                        checked, matches = future.result()
+                        self.events.put(("batch", (checked, matches)))
+                for future in pending:
+                    if self.stop_event.is_set():
+                        future.cancel()
+                    else:
+                        checked, matches = future.result()
+                        self.events.put(("batch", (checked, matches)))
+            self.events.put(("finished", "detenida" if self.stop_event.is_set() else "completada"))
+        except Exception as exc:
+            self.events.put(("error", str(exc)))
+
+    def toggle_pause(self) -> None:
+        if self.pause_event.is_set():
+            self.pause_event.clear()
+            self.pause_button.configure(text="Reanudar")
+            self.status_var.set("Pausado")
+        else:
+            self.pause_event.set()
+            self.pause_button.configure(text="Pausar")
+            self.status_var.set("Reanudando...")
+
+    def stop_search(self) -> None:
+        self.stop_event.set()
+        self.pause_event.set()
+        self.status_var.set("Deteniendo...")
+        self.stop_button.configure(state="disabled")
+
+    def _poll_events(self) -> None:
+        try:
+            while True:
+                kind, data = self.events.get_nowait()
+                if kind == "batch":
+                    checked, matches = data
+                    self.scanned += checked
+                    self.results.extend(matches)
+                    self.results.sort(key=lambda result: result["score"], reverse=True)
+                    del self.results[MAX_RESULTS:]
+                    for result in matches:
+                        if result in self.results:
+                            self.tree.insert("", "end", values=(
+                                result["seed"], result["score"],
+                                f'{result["village_x"]}, {result["village_z"]}',
+                                result["distance"], result["biome"],
+                            ))
+                    self.progress.configure(value=min(self.scanned, self.target))
+                    self.status_var.set(
+                        f"{self.scanned:,}/{self.target:,} seeds · {len(self.results)} coincidencias simuladas"
+                    )
+                elif kind == "finished":
+                    self._search_finished(str(data))
+                elif kind == "error":
+                    self._search_finished("error")
+                    messagebox.showerror("Error de búsqueda", str(data))
+        except queue.Empty:
+            pass
+        self.after(100, self._poll_events)
+
+    def _search_finished(self, state: str) -> None:
+        self.start_button.configure(state="normal")
+        self.pause_button.configure(state="disabled", text="Pausar")
+        self.stop_button.configure(state="disabled")
+        if state != "error":
+            self.status_var.set(
+                f"Búsqueda {state}: {self.scanned:,}/{self.target:,} · {len(self.results)} coincidencias simuladas"
+            )
+
+    def _select_result(self, _event: tk.Event) -> None:
+        selection = self.tree.selection()
+        if not selection:
+            return
+        values = self.tree.item(selection[0], "values")
+        try:
+            self.view_result = next(item for item in self.results if item["seed"] == int(values[0]))
+        except (StopIteration, ValueError):
+            return
+        self.draw_map()
+
+    def draw_map(self) -> None:
+        self.canvas.delete("all")
+        if not self.view_result:
+            self.canvas.create_text(
+                self.canvas.winfo_width() / 2, self.canvas.winfo_height() / 2,
+                text="Selecciona una seed para ver el terreno estimado",
+                fill="#cbd5e1", font=("Segoe UI", 12),
+            )
+            return
+
+        result = self.view_result
+        width, height = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
+        center_x, center_y = width / 2 + self.pan_x, height / 2 + self.pan_y + 20
+        tile = 8.5 * self.zoom
+        ca, sa = math.cos(self.camera_angle), math.sin(self.camera_angle)
+        polygons = []
+        for z in range(-MAP_RADIUS, MAP_RADIUS + 1, GRID_STEP):
+            for x in range(-MAP_RADIUS, MAP_RADIUS + 1, GRID_STEP):
+                corners = [(x, z), (x + GRID_STEP, z), (x + GRID_STEP, z + GRID_STEP), (x, z + GRID_STEP)]
+                projected = []
+                for wx, wz in corners:
+                    rx, rz = wx * ca - wz * sa, wx * sa + wz * ca
+                    projected.append((center_x + (rx - rz) * tile,
+                                      center_y + (rx + rz) * tile * 0.48
+                                      - terrain_height(result["seed"], wx, wz) * tile * 0.34))
+                mid_x, mid_z = x + GRID_STEP // 2, z + GRID_STEP // 2
+                elevation = terrain_height(result["seed"], mid_x, mid_z)
+                biome = terrain_biome(result["seed"], mid_x, mid_z, elevation)
+                color = {"water": "#2563a6", "desert": "#b99252",
+                         "forest": "#276749", "plains": "#4b8b51"}[biome]
+                polygons.append((x + z, projected, color))
+        for _order, points, color in sorted(polygons, key=lambda item: item[0]):
+            flat = [coordinate for point in points for coordinate in point]
+            self.canvas.create_polygon(flat, fill=color, outline="#1f2937", width=0.35)
+
+        self._draw_marker(0, 0, "#fde047", "Spawn aprox.")
+        self._draw_marker(result["village_x"], result["village_z"], "#fb7185", "Aldea*")
+        self.canvas.create_text(12, 12, anchor="nw", fill="#e2e8f0",
+                                text=f'Seed {result["seed"]} · relieve/biomas sintéticos')
+        self.canvas.create_text(width - 12, height - 12, anchor="se", fill="#fca5a5",
+                                text="* Ubicación simulada; no confirmada en Bedrock")
+
+    def _draw_marker(self, x: int, z: int, color: str, label: str) -> None:
+        result = self.view_result
+        if result is None:
+            return
+        center_x = self.canvas.winfo_width() / 2 + self.pan_x
+        center_y = self.canvas.winfo_height() / 2 + self.pan_y + 20
+        tile = 8.5 * self.zoom
+        ca, sa = math.cos(self.camera_angle), math.sin(self.camera_angle)
+        rx, rz = x * ca - z * sa, x * sa + z * ca
+        px = center_x + (rx - rz) * tile
+        py = center_y + (rx + rz) * tile * 0.48 - terrain_height(result["seed"], x, z) * tile * 0.34
+        if -40 <= px <= self.canvas.winfo_width() + 40 and -40 <= py <= self.canvas.winfo_height() + 40:
+            self.canvas.create_oval(px - 6, py - 6, px + 6, py + 6, fill=color, outline="white", width=1.5)
+            self.canvas.create_text(px + 9, py - 10, text=label, anchor="sw", fill="white",
+                                    font=("Segoe UI", 9, "bold"))
+
+    def _mouse_down(self, event: tk.Event) -> None:
+        self.drag_origin = (event.x, event.y)
+
+    def _mouse_drag(self, event: tk.Event) -> None:
+        if self.drag_origin:
+            self.camera_angle += (event.x - self.drag_origin[0]) * 0.012
+            self.drag_origin = (event.x, event.y)
+            self.draw_map()
+
+    def _mouse_pan(self, event: tk.Event) -> None:
+        if self.drag_origin:
+            self.pan_x += event.x - self.drag_origin[0]
+            self.pan_y += event.y - self.drag_origin[1]
+            self.drag_origin = (event.x, event.y)
+            self.draw_map()
+
+    def _mouse_wheel(self, event: tk.Event) -> None:
+        self._zoom(1.12 if event.delta > 0 else 1 / 1.12)
+
+    def _zoom(self, factor: float) -> None:
+        self.zoom = min(3.0, max(0.35, self.zoom * factor))
+        self.draw_map()
+
+    def copy_seed(self) -> None:
+        if not self.view_result:
+            messagebox.showinfo("Sin selección", "Selecciona primero una seed.")
+            return
+        self.clipboard_clear()
+        self.clipboard_append(str(self.view_result["seed"]))
+        self.status_var.set("Seed copiada al portapapeles")
+
+    def show_teleport(self) -> None:
+        if not self.view_result:
+            messagebox.showinfo("Sin selección", "Selecciona primero una seed.")
+            return
+        result = self.view_result
+        command = f'/tp @s {result["village_x"]} 100 {result["village_z"]}'
+        self.clipboard_clear()
+        self.clipboard_append(str(result["seed"]))
+        messagebox.showinfo(
+            "Probar en Minecraft",
+            f'Seed copiada: {result["seed"]}\n\n'
+            f'Crea un mundo nuevo con esa seed y pega este comando en el chat:\n{command}\n\n'
+            "La coordenada corresponde a una aldea sintética estimada; comprueba manualmente "
+            "si existe la aldea y si tiene herrería. Activa los trucos para usar /tp.",
+        )
+
+    def export_csv(self) -> None:
+        if not self.results:
+            messagebox.showinfo("Sin resultados", "Todavía no hay resultados para exportar.")
+            return
+        path = filedialog.asksaveasfilename(
+            title="Exportar resultados", defaultextension=".csv",
+            filetypes=(("CSV", "*.csv"), ("Todos los archivos", "*.*")),
+            initialfile="bedrock_seed_estimates.csv",
+        )
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8-sig") as file:
+            writer = csv.DictWriter(file, fieldnames=(
+                "seed", "score", "village_x", "village_z", "distance", "biome", "nearby"
+            ))
+            writer.writeheader()
+            writer.writerows(self.results)
+        self.status_var.set(f"Exportados {len(self.results)} resultados")
+
+    def _on_close(self) -> None:
+        self.stop_event.set()
+        self.pause_event.set()
+        self.destroy()
+
+
+if __name__ == "__main__":
+    multiprocessing.freeze_support()
+    SeedExplorer().mainloop()
