@@ -14,6 +14,16 @@ val copyLegalAssets = tasks.register<Copy>("copyLegalAssets") {
 android {
     namespace = "org.bedrockseed2d"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 
     defaultConfig {
         applicationId = "org.bedrockseed2d"
