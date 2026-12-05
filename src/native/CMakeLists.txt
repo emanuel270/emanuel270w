@@ -62,6 +62,11 @@ include(CTest)
 if(BUILD_TESTING)
     add_executable(seedfinder_native_smoke seedfinder_smoke.cpp)
     target_link_libraries(seedfinder_native_smoke PRIVATE seedfinder_native)
+    add_custom_command(TARGET seedfinder_native_smoke POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:seedfinder_native>"
+            "$<TARGET_FILE_DIR:seedfinder_native_smoke>"
+    )
     add_test(NAME seedfinder_native_smoke COMMAND seedfinder_native_smoke)
     set_tests_properties(seedfinder_native_smoke PROPERTIES TIMEOUT 90)
 endif()
