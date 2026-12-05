@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BedrockSeed3D
+GenericName=Minecraft Bedrock seed finder
+Comment=Find Bedrock seeds and explore biome maps
+Exec=/opt/bedrockseed3d/BedrockSeed3D
+Icon=bedrockseed3d
+Terminal=false
+Categories=Game;Utility;
+StartupNotify=true

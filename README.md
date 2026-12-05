@@ -1,8 +1,8 @@
 # BedrockSeed3D
 
 Aplicación de escritorio para buscar seeds de Minecraft Bedrock con
-`cubiomes-bedrock`, filtrar por biomas y estructuras y explorar un mapa 3D
-aproximado.
+`cubiomes-bedrock`, filtrar por biomas y estructuras y explorar un mapa 2D
+interactivo.
 
 ## Funciones
 
@@ -12,8 +12,10 @@ aproximado.
   seleccionadas deben aparecer **todas** dentro del radio.
 - El filtro de biomas permite elegir el muestreo 1:16, 1:64 o 1:256. Un muestreo
   más fino puede detectar biomas pequeños, pero tarda más.
-- Al seleccionar un resultado se genera un mapa de biomas y una estimación de
-  altura en el motor nativo. El visor WebGL permite orbitar y acercar/alejar.
+- El mapa 2D muestra los biomas por color, leyenda, coordenadas y la estructura
+  encontrada. Permite arrastrar, acercar/alejar y consultar una celda.
+- La búsqueda se puede detener tras completar los lotes nativos activos y los
+  resultados, incluso parciales, se pueden exportar a CSV.
 - Las coordenadas de estructuras son intentos viables según cubiomes; no son una
   simulación de bloques ni garantizan edificios interiores concretos.
 
@@ -27,19 +29,14 @@ Requisitos: Python 3.10+, CMake 3.16+, compilador C/C++ y Qt WebEngine.
 
 ```bash
 python -m pip install -r requirements.txt
+git submodule update --init --recursive
 cmake -S src/native -B build/native -DCMAKE_BUILD_TYPE=Release
 cmake --build build/native --config Release --parallel
 ctest --test-dir build/native --output-on-failure
 python -m src.main
 ```
 
-La primera compilación requiere que el submódulo `lib/cubiomes` esté inicializado:
-
-```bash
-git submodule update --init --recursive
-```
-
-## Crear los instaladores Windows
+## Instaladores
 
 El instalador se compila en Windows 10/11 con Python 3.11, CMake, un compilador
 MSVC y Inno Setup 6:
@@ -54,22 +51,35 @@ ISCC.exe installer.iss
 ISCC.exe /DClassicWizard=1 installer.iss
 ```
 
-El binding C/C++ se genera como `lib/libcubiomes.dll` en Windows (`.so` en
-Linux). Se crean dos instaladores: `dist/BedrockSeed3D-Setup.exe` con el
-asistente moderno y `dist/BedrockSeed3D-Classic-Setup.exe` con el asistente
-clásico. Ambos instalan la app PyInstaller y los avisos de licencia. El workflow
-de GitHub Actions compila ambos en `windows-latest` y, al compilar un tag `v*`,
-los publica como activos de la release. El ejecutable portable intermedio es
-`dist/BedrockSeed3D.exe`.
+Se generan el instalador moderno `BedrockSeed3D-Setup.exe` y el clásico
+`BedrockSeed3D-Classic-Setup.exe`.
+
+En Ubuntu 24.04 amd64, instala CMake, GCC, `dpkg-dev` y los paquetes
+Qt/WebEngine indicados en el workflow. Luego ejecuta:
+
+```bash
+python -m pip install -r requirements.txt
+cmake -S src/native -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --config Release --parallel
+ctest --test-dir build/native --output-on-failure
+python -m unittest discover -s tests -v
+pyinstaller --noconfirm --clean build.spec
+bash tools/build_linux_deb.sh
+```
+
+El paquete resultante es `dist/bedrockseed3d_2.1.0_amd64.deb`. El workflow
+`Build desktop releases` construye Windows y Linux en runners separados y
+adjunta los dos instaladores `.exe` y el paquete `.deb` a la release al publicar
+un tag `v*`.
 
 ## Límites
 
 Una búsqueda de millones de seeds puede tardar mucho, según radio, filtros y
 número de procesos. El programa no promete un rendimiento fijo. Las estructuras
-del Nether y del End se comprueban en su dimensión correspondiente; el visor
-representa únicamente biomas y altura aproximada del Overworld.
+del Nether y del End se comprueban en su dimensión correspondiente; el mapa 2D
+representa biomas del Overworld.
 
 ## Licencias
 
 Los términos y atribuciones de `cubiomes-bedrock` se incluyen en
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y en el instalador.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y en cada paquete.

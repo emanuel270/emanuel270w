@@ -1,6 +1,10 @@
 import unittest
 import os
 import sys
+from concurrent.futures import Future
+from io import StringIO
+from threading import Event
+from unittest.mock import patch
 
 from src.seed_engine import (
     BIOMES,
@@ -12,6 +16,7 @@ from src.seed_engine import (
     parse_search_inputs,
     search_seeds,
 )
+from src.export import write_results_csv
 
 if os.name == "nt":
     NATIVE_LIBRARY = PROJECT_ROOT / "lib" / "libcubiomes.dll"
@@ -38,6 +43,90 @@ class SearchInputTests(unittest.TestCase):
             [(UINT64_MASK - 1, 2), (0, 2), (2, 1)],
         )
 
+    def test_csv_export_keeps_all_results_and_structure_coordinates(self):
+        output = StringIO()
+        write_results_csv(
+            [
+                {
+                    "seed": 6666,
+                    "biome_id": 1,
+                    "structure_id": 5,
+                    "structure_x": -168,
+                    "structure_z": 56,
+                }
+            ],
+            output,
+        )
+        self.assertEqual(
+            output.getvalue().splitlines(),
+            [
+                "seed,biome,structure,structure_x,structure_z",
+                "6666,Plains,Village,-168,56",
+            ],
+        )
+
+    def test_pre_cancelled_search_returns_without_starting_native_workers(self):
+        stopped = Event()
+        stopped.set()
+        self.assertEqual(
+            search_seeds(
+                42,
+                20,
+                0,
+                0,
+                200,
+                (),
+                (),
+                64,
+                workers=1,
+                cancel_event=stopped,
+            ),
+            [],
+        )
+
+    def test_cancelled_search_keeps_results_from_active_batches(self):
+        stopped = Event()
+        completed_batch = Future()
+        completed_batch.set_result([{"seed": 1}])
+        active_batch = Future()
+        active_batch.set_running_or_notify_cancel()
+
+        class ControlledExecutor:
+            def __init__(self, max_workers, mp_context):
+                self.submitted = 0
+
+            def submit(self, _function, _payload):
+                self.submitted += 1
+                return (completed_batch, active_batch)[self.submitted - 1]
+
+            def shutdown(self, wait, cancel_futures):
+                active_batch.set_result([{"seed": 2}])
+
+        def stop_after_first_batch(_done, _total):
+            stopped.set()
+
+        with (
+            patch("src.seed_engine.ProcessPoolExecutor", ControlledExecutor),
+            patch(
+                "src.seed_engine.wait",
+                return_value=({completed_batch}, {active_batch}),
+            ),
+        ):
+            results = search_seeds(
+                1,
+                20_000,
+                0,
+                0,
+                300,
+                (),
+                (),
+                64,
+                workers=1,
+                progress=stop_after_first_batch,
+                cancel_event=stopped,
+            )
+        self.assertEqual([result["seed"] for result in results], [1, 2])
+
     @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
     def test_process_pool_filters_real_native_batches(self):
         results = search_seeds(
@@ -52,6 +141,17 @@ class SearchInputTests(unittest.TestCase):
             workers=2,
         )
         self.assertTrue(any(result["seed"] == 6666 for result in results))
+
+    @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
+    def test_native_biome_map_has_world_coordinates_for_2d_viewer(self):
+        from src.seed_engine import SeedEngine
+
+        result = SeedEngine().biome_map(6666, -32, 48, 300, resolution=32)
+        self.assertEqual(len(result["biomes"]), 32)
+        self.assertEqual(len(result["biomes"][0]), 32)
+        self.assertGreater(result["step_blocks"], 0)
+        self.assertLessEqual(result["origin_x"], -32)
+        self.assertGreater(result["origin_z"], 48 - 600)
 
 
 if __name__ == "__main__":

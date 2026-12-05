@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import ctypes
-import math
+import multiprocessing
 import os
 from pathlib import Path
 import sys
+from threading import Event
 from typing import Callable, TypedDict
 
 from src.paths import PROJECT_ROOT
@@ -186,7 +187,6 @@ class SeedEngine:
             ctypes.c_int32,
             ctypes.c_int32,
             ctypes.POINTER(ctypes.c_int32),
-            ctypes.POINTER(ctypes.c_float),
         ]
         self._map.restype = ctypes.c_int32
 
@@ -245,12 +245,11 @@ class SeedEngine:
 
     def biome_map(
         self, seed: int, center_x: int, center_z: int, radius: int, resolution: int = 96
-    ) -> dict[str, list[list[float]] | list[list[int]]]:
+    ) -> dict[str, object]:
         if not 16 <= resolution <= 256:
             raise ValueError("La resolución del mapa debe estar entre 16 y 256.")
         cell_count = resolution * resolution
         ids = (ctypes.c_int32 * cell_count)()
-        heights = (ctypes.c_float * cell_count)()
         result = self._map(
             ctypes.c_uint64(seed & UINT64_MASK),
             ctypes.c_int32(center_x),
@@ -258,7 +257,6 @@ class SeedEngine:
             ctypes.c_int32(radius),
             ctypes.c_int32(resolution),
             ids,
-            heights,
         )
         if result != 0:
             raise EngineError(f"No se pudo generar el mapa de biomas (código {result}).")
@@ -266,16 +264,16 @@ class SeedEngine:
             [int(ids[row * resolution + col]) for col in range(resolution)]
             for row in range(resolution)
         ]
-        height_grid = [
-            [
-                float(heights[row * resolution + col])
-                if math.isfinite(float(heights[row * resolution + col]))
-                else 0.0
-                for col in range(resolution)
-            ]
-            for row in range(resolution)
-        ]
-        return {"biomes": biome_grid, "heights": height_grid}
+        radius_cells = (radius + 3) // 4
+        stride = max(1, (radius_cells * 2 + resolution - 2) // (resolution - 1))
+        origin_x = (center_x // 4) - stride * (resolution - 1) // 2
+        origin_z = (center_z // 4) - stride * (resolution - 1) // 2
+        return {
+            "biomes": biome_grid,
+            "origin_x": origin_x * 4,
+            "origin_z": origin_z * 4,
+            "step_blocks": stride * 4,
+        }
 
 
 _worker_engine: SeedEngine | None = None
@@ -299,33 +297,70 @@ def search_seeds(
     biome_scale: int,
     workers: int | None = None,
     progress: Callable[[int, int], None] | None = None,
+    cancel_event: Event | None = None,
 ) -> list[SeedMatch]:
     if not 1 <= count <= MAX_SEED_COUNT:
         raise ValueError(f"La cantidad debe estar entre 1 y {MAX_SEED_COUNT:,}.")
     max_workers = max(1, min(workers or (os.cpu_count() or 1), 32))
-    chunks = list(iter_seed_chunks(first_seed, count))
-    payloads = (
-        (
-            seed,
-            chunk_count,
-            center_x,
-            center_z,
-            radius,
-            biome_ids,
-            structure_ids,
-            biome_scale,
-        )
-        for seed, chunk_count in chunks
-    )
+    chunks = iter_seed_chunks(first_seed, count)
     matches: list[SeedMatch] = []
     completed = 0
-    with ProcessPoolExecutor(max_workers=max_workers) as pool:
-        for chunk_count, chunk_matches in zip(
-            (chunk_count for _, chunk_count in chunks),
-            pool.map(_scan_chunk, payloads, chunksize=1),
-        ):
-            matches.extend(chunk_matches)
-            completed += chunk_count
-            if progress is not None:
-                progress(completed, count)
+    executor = ProcessPoolExecutor(
+        max_workers=max_workers,
+        mp_context=multiprocessing.get_context("spawn"),
+    )
+    pending = {}
+    next_chunk = iter(chunks)
+    chunk_payload = lambda seed, chunk_count: (
+        seed,
+        chunk_count,
+        center_x,
+        center_z,
+        radius,
+        biome_ids,
+        structure_ids,
+        biome_scale,
+    )
+    try:
+        while True:
+            while len(pending) < max_workers * 2 and not (
+                cancel_event is not None and cancel_event.is_set()
+            ):
+                try:
+                    seed, chunk_count = next(next_chunk)
+                except StopIteration:
+                    break
+                future = executor.submit(
+                    _scan_chunk, chunk_payload(seed, chunk_count)
+                )
+                pending[future] = chunk_count
+            if cancel_event is not None and cancel_event.is_set():
+                for future in tuple(pending):
+                    if future.done() and not future.cancelled():
+                        chunk_count = pending.pop(future)
+                        matches.extend(future.result())
+                        completed += chunk_count
+                        if progress is not None:
+                            progress(completed, count)
+                break
+            if not pending:
+                break
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                chunk_count = pending.pop(future)
+                matches.extend(future.result())
+                completed += chunk_count
+                if progress is not None:
+                    progress(completed, count)
+    finally:
+        for future in pending:
+            future.cancel()
+        executor.shutdown(wait=True, cancel_futures=True)
+    for future, chunk_count in pending.items():
+        if future.cancelled():
+            continue
+        matches.extend(future.result())
+        completed += chunk_count
+        if progress is not None:
+            progress(completed, count)
     return matches

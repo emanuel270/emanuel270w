@@ -1,0 +1,10 @@
+Package: bedrockseed3d
+Version: 2.1.0
+Section: games
+Priority: optional
+Architecture: amd64
+Depends: libc6 (>= 2.35), libgl1, libegl1, libgbm1, libxkbcommon0, libdbus-1-3, libxcb-dri3-0, libxcb-cursor0, libxcb-icccm4, libxcb-util1, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shm0, libxcb-sync1, libxcb-xfixes0, libxcb-shape0, libxcb-xkb1, libx11-xcb1, libxkbcommon-x11-0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libxtst6, libxkbfile1, libnss3, libfontconfig1, libasound2t64
+Maintainer: BedrockSeed3D contributors
+Description: Minecraft Bedrock seed finder and 2D biome map
+ Desktop app to search Minecraft Bedrock seeds with cubiomes-bedrock,
+ biome/structure filters, multiprocessing, and an interactive 2D map.

@@ -1,4 +1,3 @@
-#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <vector>
@@ -10,7 +9,6 @@ int main()
     SeedfinderMatch result[1]{};
     uint32_t checked = 0;
     const int32_t village_id = 5;
-    std::cout << "Testing native village filter..." << std::endl;
     const int32_t matches = seedfinder_scan(
         6666, 1, 0, 0, 300, 64, nullptr, 0, &village_id, 1,
         result, 1, &checked);
@@ -23,16 +21,14 @@ int main()
     }
 
     constexpr int resolution = 16;
-    std::cout << "Testing native biome map..." << std::endl;
     std::vector<int32_t> biomes(resolution * resolution);
-    std::vector<float> heights(resolution * resolution);
     if (seedfinder_generate_biome_map(
-            6666, 0, 0, 300, resolution, biomes.data(), heights.data()) != 0) {
+            6666, 0, 0, 300, resolution, biomes.data()) != 0) {
         std::cerr << "Native biome map generation failed\n";
         return 1;
     }
-    for (size_t index = 0; index < biomes.size(); ++index) {
-        if (biomes[index] < 0 || !std::isfinite(heights[index])) {
+    for (const int32_t biome : biomes) {
+        if (biome < 0) {
             std::cerr << "Native biome map contains invalid data\n";
             return 1;
         }

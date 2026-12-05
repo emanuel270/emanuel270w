@@ -46,8 +46,7 @@ SEEDFINDER_API int32_t seedfinder_generate_biome_map(
     int32_t center_z,
     int32_t radius_blocks,
     int32_t resolution,
-    int32_t* biome_ids,
-    float* heights);
+    int32_t* biome_ids);
 
 #ifdef __cplusplus
 }

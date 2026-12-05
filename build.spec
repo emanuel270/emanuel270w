@@ -18,10 +18,12 @@ a = Analysis(
     binaries=[(native_library, ".")],
     datas=[
         (os.path.join(ROOT, "assets", "terrain_viewer.html"), "assets"),
+        (os.path.join(ROOT, "assets", "bedrockseed3d.svg"), "assets"),
         (os.path.join(ROOT, "THIRD_PARTY_NOTICES.md"), "."),
     ],
     hiddenimports=collect_submodules("PySide6.QtWebEngineCore")
-    + collect_submodules("PySide6.QtWebEngineWidgets"),
+    + collect_submodules("PySide6.QtWebEngineWidgets")
+    + collect_submodules("PySide6.QtSvg"),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

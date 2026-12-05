@@ -20,8 +20,26 @@ class TerrainViewer(QWebEngineView):
         )
         self.loadFinished.connect(self._on_loaded)
 
-    def set_map(self, seed: int, biome_map: dict) -> None:
-        self._pending_map = {"seed": seed, **biome_map}
+    def set_map(
+        self,
+        seed: int,
+        biome_map: dict,
+        center_x: int,
+        center_z: int,
+        radius: int,
+        marker: dict | None = None,
+    ) -> None:
+        self._pending_map = {
+            "seed": seed,
+            "centerX": center_x,
+            "centerZ": center_z,
+            "radius": radius,
+            "marker": marker,
+            "biomes": biome_map["biomes"],
+            "originX": biome_map["origin_x"],
+            "originZ": biome_map["origin_z"],
+            "stepBlocks": biome_map["step_blocks"],
+        }
         if self._loaded:
             self._send_map()
 
@@ -34,4 +52,4 @@ class TerrainViewer(QWebEngineView):
         if self._pending_map is None:
             return
         payload = json.dumps(self._pending_map, separators=(",", ":"), allow_nan=False)
-        self.page().runJavaScript(f"window.setTerrain({payload});")
+        self.page().runJavaScript(f"window.setBiomeMap({payload});")
