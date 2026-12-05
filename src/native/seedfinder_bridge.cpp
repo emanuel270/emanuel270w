@@ -214,7 +214,9 @@ int32_t seedfinder_scan(
         (biome_scale != 16 && biome_scale != 64 && biome_scale != 256)) {
         return -1;
     }
-    if (output_capacity < seed_count)
+    const uint64_t required_capacity = static_cast<uint64_t>(seed_count) *
+        std::max<int32_t>(1, structure_count);
+    if (output_capacity < required_capacity)
         return -2;
 
     try {
@@ -276,8 +278,8 @@ int32_t seedfinder_scan(
                     biome_scale, target_biomes, biome_cache, &matched_biome))
                 continue;
 
-            Pos first_structure{center_x, center_z};
-            int32_t first_structure_id = -1;
+            std::vector<Pos> structure_positions;
+            structure_positions.reserve(configs.size());
             bool all_structures_found = true;
             for (size_t index = 0; index < configs.size(); ++index) {
                 const auto& config = configs[index];
@@ -289,21 +291,26 @@ int32_t seedfinder_scan(
                     all_structures_found = false;
                     break;
                 }
-                if (index == 0) {
-                    first_structure = position;
-                    first_structure_id = structure_ids[index];
-                }
+                structure_positions.push_back(position);
             }
             if (!all_structures_found)
                 continue;
 
-            output[matches++] = {
-                signed_seed(seed),
-                matched_biome,
-                first_structure_id,
-                first_structure.x,
-                first_structure.z,
-            };
+            if (structure_positions.empty()) {
+                output[matches++] = {
+                    signed_seed(seed), matched_biome, -1, center_x, center_z,
+                };
+                continue;
+            }
+            for (size_t index = 0; index < structure_positions.size(); ++index) {
+                output[matches++] = {
+                    signed_seed(seed),
+                    matched_biome,
+                    structure_ids[index],
+                    structure_positions[index].x,
+                    structure_positions[index].z,
+                };
+            }
         }
         *checked = seed_count;
         return static_cast<int32_t>(matches);

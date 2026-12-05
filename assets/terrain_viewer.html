@@ -25,7 +25,9 @@
     .swatch { width:10px; height:10px; border-radius:3px; }
     #tooltip { position:absolute; display:none; z-index:2; padding:7px 9px; border:1px solid #35465e; border-radius:7px; background:#0b1220ee; color:#e7edf5; pointer-events:none; white-space:nowrap; box-shadow:0 6px 20px #0005; }
     #scale { position:absolute; right:14px; bottom:16px; color:#c0ccda; font-size:11px; text-shadow:0 1px 3px #000; pointer-events:none; }
-    #markerNote { position:absolute; right:12px; top:12px; display:none; max-width:calc(100% - 24px); padding:7px 9px; border-radius:7px; color:#f8df99; background:#201b13e8; border:1px solid #4d3e22; }
+    #markerNote { position:absolute; right:12px; top:12px; display:none; max-width:calc(100% - 24px); max-height:30%; overflow:auto; flex-wrap:wrap; gap:5px 10px; padding:7px 9px; border-radius:7px; color:#f8df99; background:#201b13e8; border:1px solid #4d3e22; }
+    .structure-key { display:flex; align-items:center; gap:5px; font-size:11px; }
+    .structure-swatch { width:9px; height:9px; flex:none; border-radius:50%; border:1px solid #172033; }
   </style>
 </head>
 <body>
@@ -43,7 +45,7 @@
   <div id="stage">
     <canvas id="map"></canvas>
     <div id="empty">Ejecuta una búsqueda para cargar el mapa<br>Los colores representan biomas; no es una vista de bloques.</div>
-    <div id="markerNote">Candidato de estructura</div>
+    <div id="markerNote" aria-label="Estructuras encontradas"></div>
     <div id="tooltip"></div>
     <div id="legend"></div>
     <div id="scale"></div>
@@ -78,10 +80,15 @@
       175:"#398c63",177:"#80aa63",178:"#658756",179:"#abb8c0",180:"#899897",
       181:"#d2dbe2",182:"#939d94",183:"#353d4c",184:"#35765a",185:"#977ca0",186:"#405e47"
     };
+    const markerPalette = ["#f1c65a","#ff785f","#5dd6ff","#d38aff","#63e6a5","#ff9f43",
+      "#78a6ff","#ff6fae","#d6e36a","#b9a58b","#43d9c2","#e9a1ff"];
     const colorCache = new Map();
     let data = null, zoom = 1, panX = 0, panY = 0, dragging = false, moved = false;
     let startX = 0, startY = 0, oldPanX = 0, oldPanY = 0, dpr = 1;
     function color(id) { return palette[id] || "#85877c"; }
+    function markerColor(id) {
+      return markerPalette[((id % markerPalette.length) + markerPalette.length) % markerPalette.length];
+    }
     function rgba(id) {
       const hex = color(id);
       if (!colorCache.has(hex)) {
@@ -157,14 +164,15 @@
         (data.centerZ-data.originZ)/data.stepBlocks,rect);
       ctx.beginPath(); ctx.arc(center.x,center.y,5*dpr,0,Math.PI*2);
       ctx.fillStyle="#fff"; ctx.fill(); ctx.strokeStyle="#162033"; ctx.lineWidth=2*dpr; ctx.stroke();
-      if (data.marker && data.marker.x!==undefined) {
+      for (const marker of data.markers) {
         const mark=worldPoint(
-          (data.marker.x-data.originX)/data.stepBlocks,
-          (data.marker.z-data.originZ)/data.stepBlocks,rect);
-        ctx.beginPath(); ctx.arc(mark.x,mark.y,8*dpr,0,Math.PI*2);
-        ctx.fillStyle="#f1c65a"; ctx.fill(); ctx.strokeStyle="#182032"; ctx.lineWidth=2*dpr; ctx.stroke();
-        ctx.fillStyle="#402f0e"; ctx.font=`bold ${10*dpr}px sans-serif`;
-        ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText("✦",mark.x,mark.y);
+          (marker.x-data.originX)/data.stepBlocks,
+          (marker.z-data.originZ)/data.stepBlocks,rect);
+        ctx.beginPath(); ctx.arc(mark.x,mark.y,7*dpr,0,Math.PI*2);
+        ctx.fillStyle=markerColor(marker.id); ctx.fill();
+        ctx.strokeStyle="#101827"; ctx.lineWidth=2*dpr; ctx.stroke();
+        ctx.beginPath(); ctx.arc(mark.x,mark.y,2*dpr,0,Math.PI*2);
+        ctx.fillStyle="#fff"; ctx.fill();
       }
     }
     function loadMap(map) {
@@ -177,10 +185,18 @@
         `Centro ${map.centerX}, ${map.centerZ} · Bedrock 1.21.60 · vista 2D`;
       document.getElementById("scale").textContent=`Radio ${map.radius.toLocaleString("es")} bloques`;
       const markerNote=document.getElementById("markerNote");
-      if (map.marker) {
-        const distance=Math.round(Math.hypot(map.marker.x-map.centerX,map.marker.z-map.centerZ));
-        markerNote.textContent=`✦ ${map.marker.name} · X ${map.marker.x}, Z ${map.marker.z} · a ${distance.toLocaleString("es")} bloques`;
-        markerNote.style.display="block";
+      if (map.markers.length) {
+        markerNote.replaceChildren();
+        for (const marker of map.markers) {
+          const entry=document.createElement("span"); entry.className="structure-key";
+          const swatch=document.createElement("i"); swatch.className="structure-swatch";
+          swatch.style.background=markerColor(marker.id);
+          swatch.title=`X ${marker.x}, Z ${marker.z}`;
+          const label=document.createElement("span");
+          label.textContent=`${marker.name} (${marker.x}, ${marker.z})`;
+          entry.append(swatch,label); markerNote.append(entry);
+        }
+        markerNote.style.display="flex";
       } else {
         markerNote.style.display="none";
       }
@@ -205,6 +221,22 @@
         const dx=(event.clientX-startX)*dpr, dy=(event.clientY-startY)*dpr;
         if (Math.abs(dx)+Math.abs(dy)>3) moved=true;
         panX=oldPanX+dx; panY=oldPanY+dy; draw(); tooltip.style.display="none"; return;
+      }
+      if (!data) return;
+      const bounds=canvas.getBoundingClientRect(), rect=mapRect();
+      const pointerX=(event.clientX-bounds.left)*dpr;
+      const pointerY=(event.clientY-bounds.top)*dpr;
+      for (const marker of data.markers) {
+        const mark=worldPoint(
+          (marker.x-data.originX)/data.stepBlocks,
+          (marker.z-data.originZ)/data.stepBlocks,rect);
+        if (Math.hypot(pointerX-mark.x,pointerY-mark.y)<=10*dpr) {
+          const distance=Math.round(Math.hypot(marker.x-data.centerX,marker.z-data.centerZ));
+          tooltip.textContent=`${marker.name} · X ${marker.x} · Z ${marker.z} · ${distance.toLocaleString("es")} bloques`;
+          tooltip.style.display="block";
+          tooltip.style.left=`${event.offsetX+12}px`; tooltip.style.top=`${event.offsetY+12}px`;
+          return;
+        }
       }
       const cell=pointerCell(event);
       if (!cell) { tooltip.style.display="none"; return; }

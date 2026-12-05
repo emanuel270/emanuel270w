@@ -10,6 +10,10 @@ interactivo.
   procesos locales y el motor C/C++.
 - Los biomas seleccionados usan condición **cualquiera** y las estructuras
   seleccionadas deben aparecer **todas** dentro del radio.
+- Cada seed presenta un candidato viable por cada tipo de estructura
+  seleccionado. El mapa dibuja un marcador por tipo y al pasar sobre él muestra
+  su nombre, coordenadas y distancia al centro; el CSV exporta una fila por
+  candidato.
 - El filtro de biomas permite elegir el muestreo 1:16, 1:64 o 1:256. Un muestreo
   más fino puede detectar biomas pequeños, pero tarda más.
 - El mapa 2D muestra los biomas por color, leyenda y un marcador con nombre,
@@ -71,7 +75,7 @@ pyinstaller --noconfirm --clean build.spec
 bash tools/build_linux_deb.sh
 ```
 
-El paquete resultante es `dist/bedrockseed3d_2.1.1_amd64.deb`. El workflow
+El paquete resultante es `dist/bedrockseed3d_2.2.0_amd64.deb`. El workflow
 `Build desktop releases` construye Windows y Linux en runners separados y
 adjunta los dos instaladores `.exe` y el paquete `.deb` a la release al publicar
 un tag `v*`.

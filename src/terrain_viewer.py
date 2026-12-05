@@ -27,14 +27,14 @@ class TerrainViewer(QWebEngineView):
         center_x: int,
         center_z: int,
         radius: int,
-        marker: dict | None = None,
+        markers: list[dict],
     ) -> None:
         self._pending_map = {
             "seed": seed,
             "centerX": center_x,
             "centerZ": center_z,
             "radius": radius,
-            "marker": marker,
+            "markers": markers,
             "biomes": biome_map["biomes"],
             "originX": biome_map["origin_x"],
             "originZ": biome_map["origin_z"],

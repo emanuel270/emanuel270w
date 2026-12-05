@@ -25,5 +25,5 @@ chmod 755 "$APP_ROOT/DEBIAN"
 
 mkdir -p "$ROOT/dist"
 dpkg-deb --build --root-owner-group "$APP_ROOT" \
-  "$ROOT/dist/bedrockseed3d_2.1.1_amd64.deb"
-echo "Created dist/bedrockseed3d_2.1.1_amd64.deb"
+  "$ROOT/dist/bedrockseed3d_2.2.0_amd64.deb"
+echo "Created dist/bedrockseed3d_2.2.0_amd64.deb"

@@ -12,15 +12,21 @@ def write_results_csv(results: list[dict], output: TextIO) -> None:
         ["seed", "biome", "structure", "structure_x", "structure_z"]
     )
     for result in results:
-        writer.writerow(
-            [
-                result["seed"],
-                BIOME_NAMES.get(result["biome_id"], f"Biome {result['biome_id']}"),
-                STRUCTURE_NAMES.get(
-                    result["structure_id"],
-                    "—" if result["structure_id"] < 0 else f"Structure {result['structure_id']}",
-                ),
-                result["structure_x"],
-                result["structure_z"],
-            ]
-        )
+        structures = result["structures"]
+        rows = structures or [
+            {"structure_id": -1, "structure_x": "", "structure_z": ""}
+        ]
+        for structure in rows:
+            structure_id = structure["structure_id"]
+            writer.writerow(
+                [
+                    result["seed"],
+                    BIOME_NAMES.get(result["biome_id"], f"Biome {result['biome_id']}"),
+                    STRUCTURE_NAMES.get(
+                        structure_id,
+                        "—" if structure_id < 0 else f"Structure {structure_id}",
+                    ),
+                    structure["structure_x"],
+                    structure["structure_z"],
+                ]
+            )

@@ -50,9 +50,10 @@ class SearchInputTests(unittest.TestCase):
                 {
                     "seed": 6666,
                     "biome_id": 1,
-                    "structure_id": 5,
-                    "structure_x": -168,
-                    "structure_z": 56,
+                    "structures": [
+                        {"structure_id": 5, "structure_x": -168, "structure_z": 56},
+                        {"structure_id": 11, "structure_x": 40, "structure_z": 8},
+                    ],
                 }
             ],
             output,
@@ -62,6 +63,7 @@ class SearchInputTests(unittest.TestCase):
             [
                 "seed,biome,structure,structure_x,structure_z",
                 "6666,Plains,Village,-168,56",
+                "6666,Plains,Ruined Portal,40,8",
             ],
         )
 
@@ -152,6 +154,19 @@ class SearchInputTests(unittest.TestCase):
         self.assertGreater(result["step_blocks"], 0)
         self.assertLessEqual(result["origin_x"], -32)
         self.assertGreater(result["origin_z"], 48 - 600)
+
+    @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
+    def test_native_scan_returns_every_selected_structure_for_seed(self):
+        from src.seed_engine import SeedEngine
+
+        matches = SeedEngine().scan(
+            6666, 1, 0, 0, 4096, (), (5, 11), 64
+        )
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(
+            [item["structure_id"] for item in matches[0]["structures"]],
+            [5, 11],
+        )
 
 
 if __name__ == "__main__":

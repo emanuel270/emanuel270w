@@ -200,7 +200,7 @@ class SeedExplorer(QMainWindow):
         results_layout = results_card.layout()
         self.results_table = QTableWidget(0, 4)
         self.results_table.setHorizontalHeaderLabels(
-            ["Seed", "Bioma", "Estructura", "Coordenadas X / Z"]
+            ["Seed", "Bioma", "Estructuras encontradas", "Coordenadas X / Z"]
         )
         self.results_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
@@ -504,13 +504,22 @@ class SeedExplorer(QMainWindow):
         self.results_table.blockSignals(True)
         self.results_table.setRowCount(len(visible_results))
         for row, result in enumerate(visible_results):
+            structures = result["structures"]
+            structure_names = [
+                STRUCTURE_LABELS_ES.get(
+                    STRUCTURE_NAMES.get(item["structure_id"], ""), "Estructura"
+                )
+                for item in structures
+            ]
+            structure_coordinates = [
+                f"{name}: {item['structure_x']}, {item['structure_z']}"
+                for name, item in zip(structure_names, structures)
+            ]
             values = (
                 str(result["seed"]),
                 BIOME_LABELS_ES.get(BIOME_NAMES.get(result["biome_id"], ""), "—"),
-                STRUCTURE_LABELS_ES.get(
-                    STRUCTURE_NAMES.get(result["structure_id"], ""), "—"
-                ),
-                f"{result['structure_x']}, {result['structure_z']}",
+                ", ".join(structure_names) if structure_names else "—",
+                "; ".join(structure_coordinates) if structure_coordinates else "—",
             )
             for column, value in enumerate(values):
                 self.results_table.setItem(row, column, QTableWidgetItem(value))
@@ -546,17 +555,19 @@ class SeedExplorer(QMainWindow):
             biome_map = self.engine.biome_map(
                 result["seed"], center_x, center_z, radius
             )
-            marker = None
-            if result["structure_id"] >= 0:
-                marker = {
-                    "x": result["structure_x"],
-                    "z": result["structure_z"],
+            markers = [
+                {
+                    "id": item["structure_id"],
+                    "x": item["structure_x"],
+                    "z": item["structure_z"],
                     "name": STRUCTURE_LABELS_ES.get(
-                        STRUCTURE_NAMES.get(result["structure_id"], ""), "Estructura"
+                        STRUCTURE_NAMES.get(item["structure_id"], ""), "Estructura"
                     ),
                 }
+                for item in result["structures"]
+            ]
             self.viewer.set_map(
-                result["seed"], biome_map, center_x, center_z, radius, marker
+                result["seed"], biome_map, center_x, center_z, radius, markers
             )
         except (EngineError, OSError, ValueError) as exc:
             self._log(f"No se pudo cargar el mapa: {exc}")

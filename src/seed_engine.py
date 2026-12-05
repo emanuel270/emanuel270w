@@ -85,12 +85,16 @@ BIOME_NAMES = {biome_id: name for name, biome_id in BIOMES.items()}
 STRUCTURE_NAMES = {structure_id: name for name, structure_id in STRUCTURES.items()}
 
 
-class SeedMatch(TypedDict):
-    seed: int
-    biome_id: int
+class StructureMatch(TypedDict):
     structure_id: int
     structure_x: int
     structure_z: int
+
+
+class SeedMatch(TypedDict):
+    seed: int
+    biome_id: int
+    structures: list[StructureMatch]
 
 
 class _NativeMatch(ctypes.Structure):
@@ -209,7 +213,8 @@ class SeedEngine:
             if structure_ids
             else None
         )
-        output = (_NativeMatch * count)()
+        output_capacity = count * max(1, len(structure_ids))
+        output = (_NativeMatch * output_capacity)()
         checked = ctypes.c_uint32()
         result_count = self._scan(
             ctypes.c_uint64(first_seed & UINT64_MASK),
@@ -223,7 +228,7 @@ class SeedEngine:
             structure_array,
             ctypes.c_int32(len(structure_ids)),
             output,
-            ctypes.c_uint32(count),
+            ctypes.c_uint32(output_capacity),
             ctypes.byref(checked),
         )
         if result_count < 0:
@@ -232,16 +237,23 @@ class SeedEngine:
             raise EngineError(
                 f"El motor comprobó {checked.value} de {count} seeds; el lote quedó incompleto."
             )
-        return [
-            {
-                "seed": int(output[index].seed),
-                "biome_id": int(output[index].biome_id),
-                "structure_id": int(output[index].structure_id),
-                "structure_x": int(output[index].structure_x),
-                "structure_z": int(output[index].structure_z),
-            }
-            for index in range(result_count)
-        ]
+        matches: dict[int, SeedMatch] = {}
+        for index in range(result_count):
+            native_match = output[index]
+            seed = int(native_match.seed)
+            match = matches.setdefault(
+                seed,
+                {"seed": seed, "biome_id": int(native_match.biome_id), "structures": []},
+            )
+            if native_match.structure_id >= 0:
+                match["structures"].append(
+                    {
+                        "structure_id": int(native_match.structure_id),
+                        "structure_x": int(native_match.structure_x),
+                        "structure_z": int(native_match.structure_z),
+                    }
+                )
+        return list(matches.values())
 
     def biome_map(
         self, seed: int, center_x: int, center_z: int, radius: int, resolution: int = 96

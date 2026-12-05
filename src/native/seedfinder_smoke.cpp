@@ -28,6 +28,18 @@ int main()
         return 1;
     }
 
+    const int32_t selected_structures[] = {village_id, 11};
+    SeedfinderMatch structure_results[2]{};
+    const int32_t structure_matches = seedfinder_scan(
+        6666, 1, 0, 0, 4096, 64, nullptr, 0, selected_structures, 2,
+        structure_results, 2, &checked);
+    if (structure_matches != 2 || checked != 1 ||
+        structure_results[0].structure_id != village_id ||
+        structure_results[1].structure_id != selected_structures[1]) {
+        std::cerr << "Native multi-structure results failed\n";
+        return 1;
+    }
+
     constexpr int resolution = 16;
     std::vector<int32_t> biomes(resolution * resolution);
     if (seedfinder_generate_biome_map(
