@@ -1,4 +1,4 @@
-# BedrockSeed3D
+# BedrockSeed2D
 
 Aplicación de escritorio para buscar seeds de Minecraft Bedrock con
 `cubiomes-bedrock`, filtrar por biomas y estructuras y explorar un mapa 2D
