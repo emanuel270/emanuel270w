@@ -1,0 +1,331 @@
+from __future__ import annotations
+
+from concurrent.futures import ProcessPoolExecutor
+import ctypes
+import math
+import os
+from pathlib import Path
+import sys
+from typing import Callable, TypedDict
+
+from src.paths import PROJECT_ROOT
+
+UINT64_MASK = (1 << 64) - 1
+MAX_SEED_COUNT = 100_000_000
+MAX_RADIUS_BLOCKS = 4096
+MAX_BATCH_SIZE = 10_000
+MC_VERSION = "1.21.60"
+
+BIOMES: dict[str, int] = {
+    "Ocean": 0,
+    "Plains": 1,
+    "Desert": 2,
+    "Windswept Hills": 3,
+    "Forest": 4,
+    "Taiga": 5,
+    "Swamp": 6,
+    "River": 7,
+    "Nether Wastes": 8,
+    "The End": 9,
+    "Snowy Plains": 12,
+    "Mushroom Fields": 14,
+    "Beach": 16,
+    "Jungle": 21,
+    "Sparse Jungle": 23,
+    "Deep Ocean": 24,
+    "Birch Forest": 27,
+    "Dark Forest": 29,
+    "Savanna": 35,
+    "Badlands": 37,
+    "Warm Ocean": 44,
+    "Lukewarm Ocean": 45,
+    "Cold Ocean": 46,
+    "Deep Frozen Ocean": 50,
+    "Soul Sand Valley": 170,
+    "Crimson Forest": 171,
+    "Warped Forest": 172,
+    "Basalt Deltas": 173,
+    "Dripstone Caves": 174,
+    "Lush Caves": 175,
+    "Meadow": 177,
+    "Grove": 178,
+    "Snowy Slopes": 179,
+    "Jagged Peaks": 180,
+    "Frozen Peaks": 181,
+    "Stony Peaks": 182,
+    "Deep Dark": 183,
+    "Mangrove Swamp": 184,
+    "Cherry Grove": 185,
+    "Pale Garden": 186,
+}
+
+STRUCTURES: dict[str, int] = {
+    "Desert Pyramid": 1,
+    "Jungle Temple": 2,
+    "Swamp Hut": 3,
+    "Igloo": 4,
+    "Village": 5,
+    "Ocean Ruin": 6,
+    "Shipwreck": 7,
+    "Ocean Monument": 8,
+    "Woodland Mansion": 9,
+    "Pillager Outpost": 10,
+    "Ruined Portal": 11,
+    "Ancient City": 13,
+    "Stronghold": 18,
+    "Nether Fortress": 22,
+    "Bastion": 23,
+    "End City": 24,
+    "Trail Ruins": 27,
+    "Trial Chambers": 28,
+}
+
+BIOME_NAMES = {biome_id: name for name, biome_id in BIOMES.items()}
+STRUCTURE_NAMES = {structure_id: name for name, structure_id in STRUCTURES.items()}
+
+
+class SeedMatch(TypedDict):
+    seed: int
+    biome_id: int
+    structure_id: int
+    structure_x: int
+    structure_z: int
+
+
+class _NativeMatch(ctypes.Structure):
+    _fields_ = [
+        ("seed", ctypes.c_int64),
+        ("biome_id", ctypes.c_int32),
+        ("structure_id", ctypes.c_int32),
+        ("structure_x", ctypes.c_int32),
+        ("structure_z", ctypes.c_int32),
+    ]
+
+
+class EngineError(RuntimeError):
+    """Raised when cubiomes reports an invalid request or generation error."""
+
+
+def parse_search_inputs(seed_text: str, count: int, radius: int) -> tuple[int, int, int]:
+    try:
+        seed = int(seed_text.strip(), 10)
+    except ValueError as exc:
+        raise ValueError("La seed inicial debe ser un entero decimal.") from exc
+    if not -(1 << 63) <= seed <= UINT64_MASK:
+        raise ValueError("La seed debe estar entre -2^63 y 2^64-1.")
+    if not 1 <= count <= MAX_SEED_COUNT:
+        raise ValueError(f"La cantidad debe estar entre 1 y {MAX_SEED_COUNT:,}.")
+    if not 1 <= radius <= MAX_RADIUS_BLOCKS:
+        raise ValueError(f"El radio debe estar entre 1 y {MAX_RADIUS_BLOCKS} bloques.")
+    return seed & UINT64_MASK, count, radius
+
+
+def iter_seed_chunks(first_seed: int, count: int, chunk_size: int = MAX_BATCH_SIZE):
+    if count < 0 or chunk_size < 1:
+        raise ValueError("El conteo y el tamaño de lote deben ser válidos.")
+    offset = 0
+    while offset < count:
+        batch_count = min(chunk_size, count - offset)
+        yield (first_seed + offset) & UINT64_MASK, batch_count
+        offset += batch_count
+
+
+def _native_library_path() -> Path:
+    if getattr(sys, "frozen", False):
+        root = Path(getattr(sys, "_MEIPASS", PROJECT_ROOT))
+    else:
+        root = PROJECT_ROOT
+    if os.name == "nt":
+        name = "libcubiomes.dll"
+    elif sys.platform == "darwin":
+        name = "libcubiomes.dylib"
+    else:
+        name = "libcubiomes.so"
+    candidates = (
+        root / name,
+        PROJECT_ROOT / "lib" / name,
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise EngineError(
+        f"No se encontró {name}. Compila el motor nativo con CMake antes de iniciar."
+    )
+
+
+class SeedEngine:
+    def __init__(self) -> None:
+        try:
+            self._library = ctypes.CDLL(str(_native_library_path()))
+        except OSError as exc:
+            raise EngineError(f"No se pudo cargar el motor cubiomes: {exc}") from exc
+
+        self._scan = self._library.seedfinder_scan
+        self._scan.argtypes = [
+            ctypes.c_uint64,
+            ctypes.c_uint32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.POINTER(ctypes.c_int32),
+            ctypes.c_int32,
+            ctypes.POINTER(ctypes.c_int32),
+            ctypes.c_int32,
+            ctypes.POINTER(_NativeMatch),
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        self._scan.restype = ctypes.c_int32
+
+        self._map = self._library.seedfinder_generate_biome_map
+        self._map.argtypes = [
+            ctypes.c_uint64,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            ctypes.POINTER(ctypes.c_int32),
+            ctypes.POINTER(ctypes.c_float),
+        ]
+        self._map.restype = ctypes.c_int32
+
+    def scan(
+        self,
+        first_seed: int,
+        count: int,
+        center_x: int,
+        center_z: int,
+        radius: int,
+        biome_ids: tuple[int, ...],
+        structure_ids: tuple[int, ...],
+        biome_scale: int,
+    ) -> list[SeedMatch]:
+        if count < 1 or count > MAX_BATCH_SIZE:
+            raise ValueError(f"El lote debe contener de 1 a {MAX_BATCH_SIZE:,} seeds.")
+        biome_array = (ctypes.c_int32 * len(biome_ids))(*biome_ids) if biome_ids else None
+        structure_array = (
+            (ctypes.c_int32 * len(structure_ids))(*structure_ids)
+            if structure_ids
+            else None
+        )
+        output = (_NativeMatch * count)()
+        checked = ctypes.c_uint32()
+        result_count = self._scan(
+            ctypes.c_uint64(first_seed & UINT64_MASK),
+            ctypes.c_uint32(count),
+            ctypes.c_int32(center_x),
+            ctypes.c_int32(center_z),
+            ctypes.c_int32(radius),
+            ctypes.c_int32(biome_scale),
+            biome_array,
+            ctypes.c_int32(len(biome_ids)),
+            structure_array,
+            ctypes.c_int32(len(structure_ids)),
+            output,
+            ctypes.c_uint32(count),
+            ctypes.byref(checked),
+        )
+        if result_count < 0:
+            raise EngineError(f"El motor nativo rechazó el lote (código {result_count}).")
+        if checked.value != count:
+            raise EngineError(
+                f"El motor comprobó {checked.value} de {count} seeds; el lote quedó incompleto."
+            )
+        return [
+            {
+                "seed": int(output[index].seed),
+                "biome_id": int(output[index].biome_id),
+                "structure_id": int(output[index].structure_id),
+                "structure_x": int(output[index].structure_x),
+                "structure_z": int(output[index].structure_z),
+            }
+            for index in range(result_count)
+        ]
+
+    def biome_map(
+        self, seed: int, center_x: int, center_z: int, radius: int, resolution: int = 96
+    ) -> dict[str, list[list[float]] | list[list[int]]]:
+        if not 16 <= resolution <= 256:
+            raise ValueError("La resolución del mapa debe estar entre 16 y 256.")
+        cell_count = resolution * resolution
+        ids = (ctypes.c_int32 * cell_count)()
+        heights = (ctypes.c_float * cell_count)()
+        result = self._map(
+            ctypes.c_uint64(seed & UINT64_MASK),
+            ctypes.c_int32(center_x),
+            ctypes.c_int32(center_z),
+            ctypes.c_int32(radius),
+            ctypes.c_int32(resolution),
+            ids,
+            heights,
+        )
+        if result != 0:
+            raise EngineError(f"No se pudo generar el mapa de biomas (código {result}).")
+        biome_grid = [
+            [int(ids[row * resolution + col]) for col in range(resolution)]
+            for row in range(resolution)
+        ]
+        height_grid = [
+            [
+                float(heights[row * resolution + col])
+                if math.isfinite(float(heights[row * resolution + col]))
+                else 0.0
+                for col in range(resolution)
+            ]
+            for row in range(resolution)
+        ]
+        return {"biomes": biome_grid, "heights": height_grid}
+
+
+_worker_engine: SeedEngine | None = None
+
+
+def _scan_chunk(payload: tuple) -> list[SeedMatch]:
+    global _worker_engine
+    if _worker_engine is None:
+        _worker_engine = SeedEngine()
+    return _worker_engine.scan(*payload)
+
+
+def search_seeds(
+    first_seed: int,
+    count: int,
+    center_x: int,
+    center_z: int,
+    radius: int,
+    biome_ids: tuple[int, ...],
+    structure_ids: tuple[int, ...],
+    biome_scale: int,
+    workers: int | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> list[SeedMatch]:
+    if not 1 <= count <= MAX_SEED_COUNT:
+        raise ValueError(f"La cantidad debe estar entre 1 y {MAX_SEED_COUNT:,}.")
+    max_workers = max(1, min(workers or (os.cpu_count() or 1), 32))
+    chunks = list(iter_seed_chunks(first_seed, count))
+    payloads = (
+        (
+            seed,
+            chunk_count,
+            center_x,
+            center_z,
+            radius,
+            biome_ids,
+            structure_ids,
+            biome_scale,
+        )
+        for seed, chunk_count in chunks
+    )
+    matches: list[SeedMatch] = []
+    completed = 0
+    with ProcessPoolExecutor(max_workers=max_workers) as pool:
+        for chunk_count, chunk_matches in zip(
+            (chunk_count for _, chunk_count in chunks),
+            pool.map(_scan_chunk, payloads, chunksize=1),
+        ):
+            matches.extend(chunk_matches)
+            completed += chunk_count
+            if progress is not None:
+                progress(completed, count)
+    return matches

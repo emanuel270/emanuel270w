@@ -1,4 +1,15 @@
-MIT License
+# Third-party notices
+
+## cubiomes-bedrock
+
+Source: <https://github.com/FragrantResult186/cubiomes-bedrock>
+
+The vendored submodule is pinned to commit
+`b790b76f54fdd3afd1cb99674eb3fea1923a1bd7`. The upstream project is maintained
+by FragrantResult186 and contributors and is based on cubiomes by Cubitect.
+The upstream MIT notice attributes copyright to Cubitect.
+
+### MIT License
 
 Copyright (c) 2020 Cubitect
 

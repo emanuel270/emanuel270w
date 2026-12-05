@@ -1,6 +1,11 @@
 .venv/
 __pycache__/
-build/
-dist/
-*.spec
-*.deb
+*.py[cod]
+/build/*
+!/build/.gitkeep
+/dist/
+/work/
+*.spec.bak
+/lib/libcubiomes.dll
+/lib/libcubiomes.so
+/lib/libcubiomes.dylib

@@ -1,0 +1,42 @@
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <vector>
+
+#include "seedfinder_bridge.h"
+
+int main()
+{
+    SeedfinderMatch result[1]{};
+    uint32_t checked = 0;
+    const int32_t village_id = 5;
+    const int32_t matches = seedfinder_scan(
+        6666, 1, 0, 0, 300, 64, nullptr, 0, &village_id, 1,
+        result, 1, &checked);
+    if (matches != 1 || checked != 1 ||
+        result[0].seed != 6666 || result[0].structure_id != village_id ||
+        result[0].structure_x != -168 || result[0].structure_z != 56) {
+        std::cerr << "Native structure scan failed: result=" << matches
+                  << ", checked=" << checked << '\n';
+        return 1;
+    }
+
+    constexpr int resolution = 16;
+    std::vector<int32_t> biomes(resolution * resolution);
+    std::vector<float> heights(resolution * resolution);
+    if (seedfinder_generate_biome_map(
+            6666, 0, 0, 300, resolution, biomes.data(), heights.data()) != 0) {
+        std::cerr << "Native biome map generation failed\n";
+        return 1;
+    }
+    for (size_t index = 0; index < biomes.size(); ++index) {
+        if (biomes[index] < 0 || !std::isfinite(heights[index])) {
+            std::cerr << "Native biome map contains invalid data\n";
+            return 1;
+        }
+    }
+    std::cout << "seed=" << result[0].seed
+              << " village=(" << result[0].structure_x
+              << ',' << result[0].structure_z << ")\n";
+    return 0;
+}

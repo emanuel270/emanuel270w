@@ -1,81 +1,73 @@
-# Bedrock Seed Explorer
+# BedrockSeed3D
 
-Aplicación de escritorio para buscar aldeas de Minecraft Bedrock mediante el motor local [cubiomes-bedrock](https://github.com/FragrantResult186/cubiomes-bedrock). El motor se compila como una biblioteca nativa (`.dll` en Windows y `.so` en Linux), enlazada desde Python mediante una ABI C.
+Aplicación de escritorio para buscar seeds de Minecraft Bedrock con
+`cubiomes-bedrock`, filtrar por biomas y estructuras y explorar un mapa 3D
+aproximado.
 
-## Alcance y exactitud
+## Funciones
 
-- Usa el modelo de generación de Bedrock **1.21.60** incluido en cubiomes-bedrock, fijado a la revisión [`b790b76`](https://github.com/FragrantResult186/cubiomes-bedrock/commit/b790b76f54fdd3afd1cb99674eb3fea1923a1bd7).
-- Busca localmente, sin enviar seeds a una API. La búsqueda automática recorre lotes de seeds de 64 bits, usa hasta 64 hilos de CPU y se detiene al terminar el lote en curso. No ofrece aceleración GPU ni garantiza trillones de seeds por segundo.
-- Para cada seed devuelve la aldea viable más cercana al punto de referencia dentro del radio. En la búsqueda automática, el centro usa el spawn estimado por el motor; en la búsqueda manual, se usan las coordenadas X/Z introducidas.
-- Las coordenadas corresponden al intento de generación de la aldea, no a una simulación bloque por bloque. El motor no confirma la presencia de herrerías ni sustituye la comprobación dentro del juego.
-- La generación de aldeas en esta biblioteca utiliza los bits bajos de la seed para ubicar estructuras. Verifica los resultados en la versión concreta de Bedrock que uses.
+- Escanea rangos consecutivos de seeds de 64 bits. La búsqueda se reparte entre
+  procesos locales y el motor C/C++.
+- Los biomas seleccionados usan condición **cualquiera** y las estructuras
+  seleccionadas deben aparecer **todas** dentro del radio.
+- El filtro de biomas permite elegir el muestreo 1:16, 1:64 o 1:256. Un muestreo
+  más fino puede detectar biomas pequeños, pero tarda más.
+- Al seleccionar un resultado se genera un mapa de biomas y una estimación de
+  altura en el motor nativo. El visor WebGL permite orbitar y acercar/alejar.
+- Las coordenadas de estructuras son intentos viables según cubiomes; no son una
+  simulación de bloques ni garantizan edificios interiores concretos.
 
-## Uso
+La versión objetivo es Bedrock 1.21.60. El resultado debe verificarse en el
+juego, especialmente para estructuras cuya generación depende de terreno o de
+detalles de bloques que cubiomes no simula.
 
-1. Pulsa **Buscar seeds automáticamente** para empezar a escanear sin escribir una seed. El área usa un radio de 300 bloques alrededor del spawn calculado.
-2. Pulsa **Detener** para terminar después del lote actual.
-3. Para buscar una seed conocida, escribe la seed, las coordenadas X/Z y el radio y pulsa **Buscar aldeas**.
-4. Selecciona un resultado para copiar la seed, abrir el mapa de Chunkbase o copiar `/tp @s X 100 Z`.
-5. **Exportar CSV** guarda las seeds, coordenadas y distancias encontradas.
+## Ejecutar desde el código
 
-## Compilar en Windows 10/11
-
-Instala Python 3.10+, CMake, un compilador C/C++ (por ejemplo Visual Studio con la carga de trabajo **Desarrollo para el escritorio con C++**) e Inno Setup 6.
-
-Para compilar solamente la DLL:
-
-```bat
-cmake -S native -B build\native -A x64
-cmake --build build\native --config Release
-```
-
-La DLL se genera como `build\native\bin\seedfinder_native.dll`. El puente exporta `seedfinder_scan_villages` y su cabecera pública es [native/seedfinder_bridge.h](native/seedfinder_bridge.h), con una ABI C adecuada para ctypes o para clientes C/C++.
-
-Para compilar la aplicación y crear el instalador:
-
-1. Clona o descarga este repositorio.
-2. Ejecuta `build_windows.bat`.
-3. El instalador queda en `dist\BedrockSeedExplorer-Setup.exe`.
-
-El BAT descarga la revisión fijada del motor durante la configuración CMake; se requiere conexión a GitHub la primera vez.
-
-## Compilar en Linux
-
-En Debian/Ubuntu instala `build-essential`, `cmake`, Python 3.10+, Tkinter, PyInstaller y `dpkg-deb`. Luego ejecuta:
+Requisitos: Python 3.10+, CMake 3.16+, compilador C/C++ y Qt WebEngine.
 
 ```bash
-cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
+python -m pip install -r requirements.txt
+cmake -S src/native -B build/native -DCMAKE_BUILD_TYPE=Release
 cmake --build build/native --config Release --parallel
 ctest --test-dir build/native --output-on-failure
-python -m unittest -v test_app.py
-bash tools/build_linux_deb.sh
+python -m src.main
 ```
 
-La biblioteca se compila como `build/native/bin/libseedfinder_native.so`. El paquete Debian aparece bajo `dist/`.
-
-## Licencia del motor
-
-`cubiomes-bedrock` se distribuye bajo la licencia MIT. Se incluye el aviso requerido en [licenses/cubiomes-bedrock-LICENSE.txt](licenses/cubiomes-bedrock-LICENSE.txt), dentro del instalador de Windows y en el paquete Debian.
-
-## Descargas v1.2.0-beta.1
-
-Esta pre-release incluye el motor local cubiomes-bedrock:
-
-- [Instalador para Windows 10/11](https://github.com/emanuel270/emanuel270w/releases/download/v1.2.0-beta.1/BedrockSeedExplorer-Setup.exe)
-- [Paquete Debian/Ubuntu amd64](https://github.com/emanuel270/emanuel270w/releases/download/v1.2.0-beta.1/bedrock-seed-explorer_1.2.0.beta.1_amd64.deb)
-
-Los instaladores de v1.0.0 y v1.1.0-beta.1 son versiones anteriores y todavía usan la búsqueda remota.
-
-## Pruebas
+La primera compilación requiere que el submódulo `lib/cubiomes` esté inicializado:
 
 ```bash
-python -m unittest -v test_app.py
+git submodule update --init --recursive
 ```
 
-Para probar la biblioteca nativa, ejecuta además `ctest --test-dir build/native --output-on-failure` después de compilarla.
+## Crear el instalador Windows
 
-## Enlaces
+El instalador se compila en Windows 10/11 con Python 3.11, CMake, un compilador
+MSVC y Inno Setup 6:
 
-- [Mi web](https://emanuel270.github.io/)
-- [Repositorio de la web](https://github.com/emanuel270/emanuel270.github.io)
-- [Canal de YouTube fxbys](https://www.youtube.com/channel/UCc_d9-ur6QAB4CMk6RBo3ig)
+```powershell
+python -m pip install -r requirements.txt
+cmake -S src/native -B build/native -A x64
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure
+pyinstaller --noconfirm --clean build.spec
+ISCC.exe installer.iss
+```
+
+El binding C/C++ se genera como `lib/libcubiomes.dll` en Windows (`.so` en
+Linux). El resultado es `dist/BedrockSeed3D-Setup.exe`; contiene la aplicación
+PyInstaller y los avisos de licencia. El workflow de GitHub Actions realiza
+estos pasos en `windows-latest`; al compilar un tag `v*`, publica el instalador
+como activo de una GitHub Release. El ejecutable portable intermedio es
+`dist/BedrockSeed3D.exe`.
+
+## Límites
+
+Una búsqueda de millones de seeds puede tardar mucho, según radio, filtros y
+número de procesos. El programa no promete un rendimiento fijo. Las estructuras
+del Nether y del End se comprueban en su dimensión correspondiente; el visor
+representa únicamente biomas y altura aproximada del Overworld.
+
+## Licencias
+
+Los términos y atribuciones de `cubiomes-bedrock` se incluyen en
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y en el instalador.
