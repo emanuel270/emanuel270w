@@ -63,7 +63,7 @@ bool find_nearby_village(
 {
     Pos reference{requested_x, requested_z};
     if (use_spawn) {
-        reference = getSpawn(generator);
+        reference = estimateSpawn(generator, nullptr);
     }
 
     const int64_t radius_squared = static_cast<int64_t>(radius) * radius;

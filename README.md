@@ -6,7 +6,7 @@ Aplicación de escritorio para buscar aldeas de Minecraft Bedrock mediante el mo
 
 - Usa el modelo de generación de Bedrock **1.21.60** incluido en cubiomes-bedrock, fijado a la revisión [`b790b76`](https://github.com/FragrantResult186/cubiomes-bedrock/commit/b790b76f54fdd3afd1cb99674eb3fea1923a1bd7).
 - Busca localmente, sin enviar seeds a una API. La búsqueda automática recorre lotes de seeds de 64 bits, usa hasta 64 hilos de CPU y se detiene al terminar el lote en curso. No ofrece aceleración GPU ni garantiza trillones de seeds por segundo.
-- Para cada seed devuelve la aldea viable más cercana al punto de referencia dentro del radio. En la búsqueda automática, el centro se obtiene con el cálculo de spawn del motor; en la búsqueda manual, se usan las coordenadas X/Z introducidas.
+- Para cada seed devuelve la aldea viable más cercana al punto de referencia dentro del radio. En la búsqueda automática, el centro usa el spawn estimado por el motor; en la búsqueda manual, se usan las coordenadas X/Z introducidas.
 - Las coordenadas corresponden al intento de generación de la aldea, no a una simulación bloque por bloque. El motor no confirma la presencia de herrerías ni sustituye la comprobación dentro del juego.
 - La generación de aldeas en esta biblioteca utiliza los bits bajos de la seed para ubicar estructuras. Verifica los resultados en la versión concreta de Bedrock que uses.
 
