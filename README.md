@@ -75,7 +75,7 @@ pyinstaller --noconfirm --clean build.spec
 bash tools/build_linux_deb.sh
 ```
 
-El paquete resultante es `dist/bedrockseed3d_2.4.1_amd64.deb`. El workflow
+El paquete resultante es `dist/bedrockseed3d_2.4.2_amd64.deb`. El workflow
 `Build application releases` construye Windows, Linux y Android en runners
 separados y publica los instaladores y el APK al etiquetar una versión `v*`.
 
@@ -92,10 +92,12 @@ gradle --no-daemon :app:assembleDebug
 ```
 
 El APK instalable queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
-La release lo adjunta como `BedrockSeed2D-Android-v2.4.1.apk`; es una build
+La release lo adjunta como `BedrockSeed2D-Android-v2.4.2.apk`; es una build
 debug firmada para instalación manual, no una publicación de Google Play. La
 app limita las búsquedas a 100.000 seeds y usa las versiones Bedrock modernas
-que acepta el motor nativo.
+que acepta el motor nativo. Las bibliotecas se compilan y verifican con
+alineación de páginas de 16 KB para compatibilidad con dispositivos Android
+15+.
 
 ## Proyecto Unity opcional
 

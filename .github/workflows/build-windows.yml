@@ -100,7 +100,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BedrockSeed3D-Linux
-          path: dist/bedrockseed3d_2.4.1_amd64.deb
+          path: dist/bedrockseed3d_2.4.2_amd64.deb
           if-no-files-found: error
 
   android:
@@ -134,14 +134,27 @@ jobs:
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Verify 16 KB native library compatibility
+        run: |
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          unzip -oq "$apk" 'lib/arm64-v8a/*.so' -d build/page-size-check
+          readelf="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for library in build/page-size-check/lib/arm64-v8a/*.so; do
+            "$readelf" -l "$library" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }' || {
+              echo "Not all LOAD segments use 16 KB alignment: $library" >&2
+              exit 1
+            }
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$apk"
+
       - name: Prepare release APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk BedrockSeed2D-Android-v2.4.1.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk BedrockSeed2D-Android-v2.4.2.apk
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: BedrockSeed2D-Android
-          path: BedrockSeed2D-Android-v2.4.1.apk
+          path: BedrockSeed2D-Android-v2.4.2.apk
           if-no-files-found: error
 
   publish:
@@ -169,6 +182,6 @@ jobs:
           fi
           gh release upload "$tag" dist/BedrockSeed3D-Setup.exe \
             dist/BedrockSeed3D-Classic-Setup.exe \
-            dist/bedrockseed3d_2.4.1_amd64.deb \
-            dist/BedrockSeed2D-Android-v2.4.1.apk \
+            dist/bedrockseed3d_2.4.2_amd64.deb \
+            dist/BedrockSeed2D-Android-v2.4.2.apk \
             --repo "$GITHUB_REPOSITORY" --clobber

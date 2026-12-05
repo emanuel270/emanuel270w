@@ -1,5 +1,5 @@
 #define AppName "BedrockSeed3D"
-#define AppVersion "2.4.1"
+#define AppVersion "2.4.2"
 
 #ifdef ClassicWizard
 #define InstallerWizardStyle "classic"

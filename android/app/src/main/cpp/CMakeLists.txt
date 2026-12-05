@@ -34,8 +34,10 @@ target_include_directories(seedfinder_native PRIVATE
 )
 target_compile_definitions(seedfinder_native PRIVATE SEEDFINDER_NATIVE_BUILD)
 target_compile_options(seedfinder_native PRIVATE -O3)
+target_link_options(seedfinder_native PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_libraries(seedfinder_native PRIVATE cubiomes_core m)
 
 add_library(seedfinder_android SHARED android_jni.cpp)
 target_include_directories(seedfinder_android PRIVATE "${REPO_ROOT}/src/native")
+target_link_options(seedfinder_android PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_libraries(seedfinder_android PRIVATE seedfinder_native log)
