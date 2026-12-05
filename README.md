@@ -16,6 +16,11 @@ interactivo.
   candidato.
 - El filtro de biomas permite elegir el muestreo 1:16, 1:64 o 1:256. Un muestreo
   más fino puede detectar biomas pequeños, pero tarda más.
+- El selector ofrece perfiles históricos y modernos de cubiomes-bedrock. Las
+  versiones antiguas usan el mismo motor con sus reglas legacy experimentales;
+  no se promete precisión equivalente a las versiones recientes.
+- La lista incluye las estructuras y rasgos con posición estimable por el
+  motor; oculta los que no están disponibles en la versión seleccionada.
 - El mapa 2D muestra los biomas por color, leyenda y un marcador con nombre,
   coordenadas y distancia al centro. Permite arrastrar, acercar/alejar y
   consultar una celda; la cuadrícula se rasteriza una vez por mapa.
@@ -62,6 +67,22 @@ ISCC.exe /DClassicWizard=1 installer.iss
 Se generan el instalador moderno `BedrockSeed3D-Setup.exe` y el clásico
 `BedrockSeed3D-Classic-Setup.exe`.
 
+### Android
+
+La app Android usa Kotlin y el motor Bedrock nativo mediante JNI. Construye un
+APK de depuración instalable (firmado con la clave debug local):
+
+```bash
+cd android
+gradle :app:assembleDebug
+```
+
+Requiere JDK 17, Android SDK 35, NDK 27.2 y CMake 3.22.1. El APK limita cada
+búsqueda a 100.000 seeds para ajustarse a memoria y batería móviles. La release
+adjunta `app-debug.apk` para instalación manual; no es una publicación de
+Google Play. La app muestra la licencia MIT y los avisos de cubiomes desde
+"Licencias y avisos".
+
 En Ubuntu 24.04 amd64, instala CMake, GCC, `dpkg-dev` y los paquetes
 Qt/WebEngine indicados en el workflow. Luego ejecuta:
 
@@ -75,10 +96,10 @@ pyinstaller --noconfirm --clean build.spec
 bash tools/build_linux_deb.sh
 ```
 
-El paquete resultante es `dist/bedrockseed3d_2.2.0_amd64.deb`. El workflow
-`Build desktop releases` construye Windows y Linux en runners separados y
-adjunta los dos instaladores `.exe` y el paquete `.deb` a la release al publicar
-un tag `v*`.
+El paquete resultante es `dist/bedrockseed3d_2.3.0_amd64.deb`. El workflow
+`Build application releases` construye Windows, Linux y Android en runners
+separados y adjunta los dos instaladores `.exe`, el `.deb` y el APK a la release
+al publicar un tag `v*`.
 
 ## Límites
 
@@ -90,4 +111,6 @@ representa biomas del Overworld.
 ## Licencias
 
 Los términos y atribuciones de `cubiomes-bedrock` se incluyen en
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y en cada paquete.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y en cada paquete. El código
+original está bajo [MIT](LICENSE); los componentes de terceros conservan sus
+licencias y avisos.

@@ -16,6 +16,13 @@ MAX_SEED_COUNT = 100_000_000
 MAX_RADIUS_BLOCKS = 4096
 MAX_BATCH_SIZE = 10_000
 MC_VERSION = "1.21.60"
+LEGACY_VERSIONS = (
+    "1.0.0", "1.1.0", "1.2.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0",
+    "1.8.0", "1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0",
+    "1.14.0", "1.16.0", "1.17.0", "1.17.30",
+)
+MODERN_VERSIONS = ("1.18.0", "1.19.0", "1.20.0", "1.21.0", "1.21.50", "1.21.60")
+SUPPORTED_VERSIONS = LEGACY_VERSIONS + MODERN_VERSIONS
 
 BIOMES: dict[str, int] = {
     "Ocean": 0,
@@ -72,17 +79,55 @@ STRUCTURES: dict[str, int] = {
     "Woodland Mansion": 9,
     "Pillager Outpost": 10,
     "Ruined Portal": 11,
+    "Nether Ruined Portal": 12,
     "Ancient City": 13,
+    "Buried Treasure": 14,
+    "Mineshaft": 15,
+    "Ravine": 16,
+    "Lava Lake": 17,
     "Stronghold": 18,
+    "Desert Well": 19,
+    "Amethyst Geode": 20,
     "Nether Fortress": 22,
     "Bastion": 23,
     "End City": 24,
     "Trail Ruins": 27,
     "Trial Chambers": 28,
+    "Overworld Fossil (Coal)": 30,
+    "Overworld Fossil (Diamond)": 31,
+    "Nether Fossil": 32,
 }
 
 BIOME_NAMES = {biome_id: name for name, biome_id in BIOMES.items()}
 STRUCTURE_NAMES = {structure_id: name for name, structure_id in STRUCTURES.items()}
+STRUCTURE_MIN_VERSIONS = {
+    6: "1.4.0",
+    7: "1.4.0",
+    9: "1.1.0",
+    10: "1.11.0",
+    11: "1.16.0",
+    12: "1.16.0",
+    13: "1.19.0",
+    16: "1.2.0",
+    17: "1.18.0",
+    19: "1.13.0",
+    20: "1.17.0",
+    23: "1.16.0",
+    27: "1.20.0",
+    28: "1.21.0",
+    30: "1.18.0",
+    31: "1.18.0",
+    32: "1.16.0",
+}
+_VERSION_ORDER = {version: index for index, version in enumerate(SUPPORTED_VERSIONS)}
+
+
+def structure_available_in_version(structure_id: int, version: str) -> bool:
+    minimum = STRUCTURE_MIN_VERSIONS.get(structure_id, "1.0.0")
+    return (
+        version in _VERSION_ORDER
+        and _VERSION_ORDER[version] >= _VERSION_ORDER[minimum]
+    )
 
 
 class StructureMatch(TypedDict):
@@ -169,6 +214,7 @@ class SeedEngine:
         self._scan.argtypes = [
             ctypes.c_uint64,
             ctypes.c_uint32,
+            ctypes.c_char_p,
             ctypes.c_int32,
             ctypes.c_int32,
             ctypes.c_int32,
@@ -186,6 +232,7 @@ class SeedEngine:
         self._map = self._library.seedfinder_generate_biome_map
         self._map.argtypes = [
             ctypes.c_uint64,
+            ctypes.c_char_p,
             ctypes.c_int32,
             ctypes.c_int32,
             ctypes.c_int32,
@@ -204,6 +251,7 @@ class SeedEngine:
         biome_ids: tuple[int, ...],
         structure_ids: tuple[int, ...],
         biome_scale: int,
+        minecraft_version: str = MC_VERSION,
     ) -> list[SeedMatch]:
         if count < 1 or count > MAX_BATCH_SIZE:
             raise ValueError(f"El lote debe contener de 1 a {MAX_BATCH_SIZE:,} seeds.")
@@ -219,6 +267,7 @@ class SeedEngine:
         result_count = self._scan(
             ctypes.c_uint64(first_seed & UINT64_MASK),
             ctypes.c_uint32(count),
+            minecraft_version.encode("ascii"),
             ctypes.c_int32(center_x),
             ctypes.c_int32(center_z),
             ctypes.c_int32(radius),
@@ -256,7 +305,13 @@ class SeedEngine:
         return list(matches.values())
 
     def biome_map(
-        self, seed: int, center_x: int, center_z: int, radius: int, resolution: int = 96
+        self,
+        seed: int,
+        center_x: int,
+        center_z: int,
+        radius: int,
+        resolution: int = 96,
+        minecraft_version: str = MC_VERSION,
     ) -> dict[str, object]:
         if not 16 <= resolution <= 256:
             raise ValueError("La resolución del mapa debe estar entre 16 y 256.")
@@ -264,6 +319,7 @@ class SeedEngine:
         ids = (ctypes.c_int32 * cell_count)()
         result = self._map(
             ctypes.c_uint64(seed & UINT64_MASK),
+            minecraft_version.encode("ascii"),
             ctypes.c_int32(center_x),
             ctypes.c_int32(center_z),
             ctypes.c_int32(radius),
@@ -307,6 +363,7 @@ def search_seeds(
     biome_ids: tuple[int, ...],
     structure_ids: tuple[int, ...],
     biome_scale: int,
+    minecraft_version: str = MC_VERSION,
     workers: int | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancel_event: Event | None = None,
@@ -332,6 +389,7 @@ def search_seeds(
         biome_ids,
         structure_ids,
         biome_scale,
+        minecraft_version,
     )
     try:
         while True:

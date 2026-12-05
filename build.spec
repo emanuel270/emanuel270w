@@ -17,6 +17,7 @@ a = Analysis(
     pathex=[ROOT],
     binaries=[(native_library, ".")],
     datas=[
+        (os.path.join(ROOT, "LICENSE"), "."),
         (os.path.join(ROOT, "assets", "terrain_viewer.html"), "assets"),
         (os.path.join(ROOT, "assets", "bedrockseed3d.svg"), "assets"),
         (os.path.join(ROOT, "THIRD_PARTY_NOTICES.md"), "."),

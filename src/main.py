@@ -6,8 +6,8 @@ import sys
 from threading import Event
 from typing import Any
 
-from PySide6.QtCore import QThread, Signal, Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QSignalBlocker, QThread, Signal, Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -39,9 +39,12 @@ from src.paths import resource_path
 from src.seed_engine import (
     BIOMES,
     BIOME_NAMES,
+    LEGACY_VERSIONS,
     MC_VERSION,
+    MODERN_VERSIONS,
     STRUCTURES,
     STRUCTURE_NAMES,
+    structure_available_in_version,
     EngineError,
     SeedEngine,
     parse_search_inputs,
@@ -105,13 +108,23 @@ STRUCTURE_LABELS_ES = {
     "Woodland Mansion": "Mansión del bosque",
     "Pillager Outpost": "Puesto de saqueadores",
     "Ruined Portal": "Portal en ruinas",
+    "Nether Ruined Portal": "Portal en ruinas del Nether",
     "Ancient City": "Ciudad antigua",
+    "Buried Treasure": "Tesoro enterrado",
+    "Mineshaft": "Mina",
+    "Ravine": "Barranco",
+    "Lava Lake": "Lago de lava",
     "Stronghold": "Fortaleza",
+    "Desert Well": "Pozo del desierto",
+    "Amethyst Geode": "Geoda de amatista",
     "Nether Fortress": "Fortaleza del Nether",
     "Bastion": "Bastión",
     "End City": "Ciudad del End",
     "Trail Ruins": "Ruinas del sendero",
     "Trial Chambers": "Cámaras de prueba",
+    "Overworld Fossil (Coal)": "Fósil del Overworld (carbón)",
+    "Overworld Fossil (Diamond)": "Fósil del Overworld (diamante)",
+    "Nether Fossil": "Fósil del Nether",
 }
 
 
@@ -150,7 +163,7 @@ class SeedExplorer(QMainWindow):
         self.results: list[dict] = []
         self.worker: SearchWorker | None = None
         self.engine: SeedEngine | None = None
-        self.search_context: tuple[int, int, int] | None = None
+        self.search_context: tuple[int, int, int, str] | None = None
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -332,6 +345,17 @@ class SeedExplorer(QMainWindow):
             self.scale_combo.addItem(f"1:{scale} bloques", scale)
         self.scale_combo.setCurrentIndex(1)
         form.addRow("Detalle del filtro", self.scale_combo)
+        self.profile_combo = QComboBox()
+        self.profile_combo.addItem("Moderno · 1.18–1.21", "modern")
+        self.profile_combo.addItem("Histórico · experimental", "legacy")
+        self.profile_combo.currentIndexChanged.connect(self._populate_versions)
+        form.addRow("Perfil", self.profile_combo)
+        self.version_combo = QComboBox()
+        self.version_combo.currentIndexChanged.connect(
+            self._sync_structure_availability
+        )
+        form.addRow("Versión Bedrock", self.version_combo)
+        self._populate_versions()
         search_card.layout().addLayout(form)
         layout.addWidget(search_card)
 
@@ -345,6 +369,7 @@ class SeedExplorer(QMainWindow):
         self.structure_list = self._make_list(STRUCTURES, STRUCTURE_LABELS_ES)
         self.structure_list.setMinimumHeight(140)
         self.structure_list.item(4).setSelected(True)
+        self._sync_structure_availability()
         structure_card.layout().addWidget(self.structure_list)
         layout.addWidget(structure_card, 1)
 
@@ -400,8 +425,81 @@ class SeedExplorer(QMainWindow):
         for name, value in values.items():
             item = QListWidgetItem(labels.get(name, name))
             item.setData(Qt.ItemDataRole.UserRole, value)
+            if values is STRUCTURES:
+                item.setIcon(SeedExplorer._structure_icon(value))
             listing.addItem(item)
         return listing
+
+    @staticmethod
+    def _structure_icon(structure_id: int) -> QIcon:
+        glyphs = {
+            1: "D", 2: "J", 3: "H", 4: "I", 5: "V", 6: "R",
+            7: "S", 8: "M", 9: "W", 10: "P", 11: "O", 12: "N",
+            13: "A", 14: "$", 15: "Mi", 16: "Rv", 17: "L",
+            19: "W", 20: "G",
+            18: "F", 22: "N", 23: "B", 24: "E", 27: "T", 28: "C",
+            30: "FC", 31: "FD", 32: "FN",
+        }
+        colors = (
+            "#d6b96e", "#6dbb75", "#668b76", "#d9e3ed", "#71c78a",
+            "#47a8c8", "#668aab", "#53b6bc", "#a58b6f", "#e58b50",
+            "#cb7956", "#9d81bb", "#b9a184", "#b85151", "#c18a4d",
+            "#8e79ba", "#9c876b", "#d4a948", "#9c725e", "#d3ad52",
+            "#84946b", "#bd7448", "#cfaf4b", "#9e87bc", "#e0b968",
+            "#aa9782", "#d3ba7a", "#b5846c", "#8d7868", "#d8c0a0",
+            "#b7806d", "#8c6881",
+        )
+        pixmap = QPixmap(24, 24)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#102033"), 1))
+        painter.setBrush(QColor(colors[structure_id % len(colors)]))
+        painter.drawEllipse(1, 1, 22, 22)
+        painter.setPen(QColor("#ffffff"))
+        painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+        painter.drawText(
+            pixmap.rect(),
+            Qt.AlignmentFlag.AlignCenter,
+            glyphs.get(structure_id, "?"),
+        )
+        painter.end()
+        return QIcon(pixmap)
+
+    def _populate_versions(self) -> None:
+        if not hasattr(self, "version_combo"):
+            return
+        is_legacy = self.profile_combo.currentData() == "legacy"
+        versions = LEGACY_VERSIONS if is_legacy else MODERN_VERSIONS
+        previous = self.version_combo.currentData()
+        with QSignalBlocker(self.version_combo):
+            self.version_combo.clear()
+            for version in versions:
+                self.version_combo.addItem(version, version)
+            if previous in versions:
+                self.version_combo.setCurrentIndex(versions.index(previous))
+            elif is_legacy:
+                self.version_combo.setCurrentIndex(len(versions) - 1)
+            elif MC_VERSION in versions:
+                self.version_combo.setCurrentIndex(versions.index(MC_VERSION))
+        self._sync_structure_availability()
+        self.version_combo.setToolTip(
+            "Perfil histórico: reglas antiguas del mismo motor; experimental y con menor precisión."
+            if is_legacy
+            else "Perfil actual del motor cubiomes-bedrock."
+        )
+
+    def _sync_structure_availability(self) -> None:
+        if not hasattr(self, "structure_list") or not hasattr(self, "version_combo"):
+            return
+        version = str(self.version_combo.currentData() or "")
+        for index in range(self.structure_list.count()):
+            item = self.structure_list.item(index)
+            structure_id = int(item.data(Qt.ItemDataRole.UserRole))
+            available = structure_available_in_version(structure_id, version)
+            item.setHidden(not available)
+            if not available:
+                item.setSelected(False)
 
     @staticmethod
     def _selected_ids(listing: QListWidget) -> tuple[int, ...]:
@@ -440,6 +538,7 @@ class SeedExplorer(QMainWindow):
             "biome_ids": self._selected_ids(self.biome_list),
             "structure_ids": self._selected_ids(self.structure_list),
             "biome_scale": int(self.scale_combo.currentData()),
+            "minecraft_version": str(self.version_combo.currentData()),
             "workers": min(os.cpu_count() or 1, 32),
         }
         if not options["biome_ids"] and not options["structure_ids"]:
@@ -449,7 +548,12 @@ class SeedExplorer(QMainWindow):
             return
 
         self.results = []
-        self.search_context = (center_x, center_z, radius)
+        self.search_context = (
+            center_x,
+            center_z,
+            radius,
+            options["minecraft_version"],
+        )
         self.results_table.setRowCount(0)
         self.export_button.setEnabled(False)
         self.progress_bar.setRange(0, count)
@@ -460,7 +564,7 @@ class SeedExplorer(QMainWindow):
         self.stop_button.setEnabled(True)
         self._log(
             f"Búsqueda iniciada: {count:,} seeds, radio {radius:,}, "
-            f"{options['workers']} procesos."
+            f"{options['workers']} procesos · Bedrock {options['minecraft_version']}."
         )
         self.worker = SearchWorker(options)
         self.worker.progress.connect(self._update_progress)
@@ -551,9 +655,13 @@ class SeedExplorer(QMainWindow):
                 self.engine = SeedEngine()
             if self.search_context is None:
                 raise ValueError("No hay parámetros guardados para mostrar el mapa.")
-            center_x, center_z, radius = self.search_context
+            center_x, center_z, radius, minecraft_version = self.search_context
             biome_map = self.engine.biome_map(
-                result["seed"], center_x, center_z, radius
+                result["seed"],
+                center_x,
+                center_z,
+                radius,
+                minecraft_version=minecraft_version,
             )
             markers = [
                 {
@@ -567,7 +675,13 @@ class SeedExplorer(QMainWindow):
                 for item in result["structures"]
             ]
             self.viewer.set_map(
-                result["seed"], biome_map, center_x, center_z, radius, markers
+                result["seed"],
+                biome_map,
+                center_x,
+                center_z,
+                radius,
+                minecraft_version,
+                markers,
             )
         except (EngineError, OSError, ValueError) as exc:
             self._log(f"No se pudo cargar el mapa: {exc}")

@@ -28,6 +28,7 @@ typedef struct SeedfinderMatch {
 SEEDFINDER_API int32_t seedfinder_scan(
     uint64_t first_seed,
     uint32_t seed_count,
+    const char* minecraft_version,
     int32_t center_x,
     int32_t center_z,
     int32_t radius_blocks,
@@ -42,6 +43,7 @@ SEEDFINDER_API int32_t seedfinder_scan(
 
 SEEDFINDER_API int32_t seedfinder_generate_biome_map(
     uint64_t seed,
+    const char* minecraft_version,
     int32_t center_x,
     int32_t center_z,
     int32_t radius_blocks,

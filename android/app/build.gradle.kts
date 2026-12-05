@@ -1,0 +1,54 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+val generatedLegalAssets = layout.buildDirectory.dir("generated/legal-assets")
+val copyLegalAssets = tasks.register<Copy>("copyLegalAssets") {
+    from(rootProject.projectDir.parentFile) {
+        include("LICENSE", "THIRD_PARTY_NOTICES.md")
+    }
+    into(generatedLegalAssets)
+}
+
+android {
+    namespace = "org.bedrockseed2d"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "org.bedrockseed2d"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 230
+        versionName = "2.3.0"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17", "-O3")
+                arguments += listOf("-DANDROID_STL=c++_shared")
+            }
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    sourceSets.getByName("main").assets.srcDir(generatedLegalAssets)
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyLegalAssets)
+}

@@ -5,6 +5,10 @@ __pycache__/
 !/build/.gitkeep
 /dist/
 /work/
+/android/.gradle/
+/android/local.properties
+/android/build/
+/android/app/build/
 *.spec.bak
 /lib/libcubiomes.dll
 /lib/libcubiomes.so

@@ -27,6 +27,7 @@ class TerrainViewer(QWebEngineView):
         center_x: int,
         center_z: int,
         radius: int,
+        minecraft_version: str,
         markers: list[dict],
     ) -> None:
         self._pending_map = {
@@ -34,6 +35,7 @@ class TerrainViewer(QWebEngineView):
             "centerX": center_x,
             "centerZ": center_z,
             "radius": radius,
+            "minecraftVersion": minecraft_version,
             "markers": markers,
             "biomes": biome_map["biomes"],
             "originX": biome_map["origin_x"],

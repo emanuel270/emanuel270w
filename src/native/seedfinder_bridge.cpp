@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -14,11 +15,46 @@
 
 namespace {
 
-constexpr int kMinecraftVersion = MC_1_21_60;
 constexpr uint32_t kMaxBatchSize = 10000;
 constexpr int32_t kMaxRadiusBlocks = 4096;
 constexpr int32_t kMapResolutionMin = 16;
 constexpr int32_t kMapResolutionMax = 256;
+
+int parse_minecraft_version(const char* version)
+{
+    if (!version)
+        return MC_UNDEF;
+    constexpr std::array versions{
+        std::pair{"1.0.0", MC_1_0},
+        std::pair{"1.1.0", MC_1_1},
+        std::pair{"1.2.0", MC_1_2},
+        std::pair{"1.4.0", MC_1_4},
+        std::pair{"1.5.0", MC_1_5},
+        std::pair{"1.6.0", MC_1_6},
+        std::pair{"1.7.0", MC_1_7},
+        std::pair{"1.8.0", MC_1_8},
+        std::pair{"1.9.0", MC_1_9},
+        std::pair{"1.10.0", MC_1_10},
+        std::pair{"1.11.0", MC_1_11},
+        std::pair{"1.12.0", MC_1_12},
+        std::pair{"1.13.0", MC_1_13},
+        std::pair{"1.14.0", MC_1_14},
+        std::pair{"1.16.0", MC_1_16},
+        std::pair{"1.17.0", MC_1_17},
+        std::pair{"1.17.30", MC_1_17_30},
+        std::pair{"1.18.0", MC_1_18},
+        std::pair{"1.19.0", MC_1_19},
+        std::pair{"1.20.0", MC_1_20},
+        std::pair{"1.21.0", MC_1_21},
+        std::pair{"1.21.50", MC_1_21_50},
+        std::pair{"1.21.60", MC_1_21_60},
+    };
+    for (const auto& [name, mc] : versions) {
+        if (std::strcmp(version, name) == 0)
+            return mc;
+    }
+    return MC_UNDEF;
+}
 
 int64_t floor_div(int64_t value, int64_t divisor)
 {
@@ -106,6 +142,7 @@ bool matches_biome(
 bool find_structure(
     int32_t structure_id,
     const StructureConfig& config,
+    int minecraft_version,
     uint64_t seed,
     Generator* generator,
     int32_t center_x,
@@ -155,7 +192,7 @@ bool find_structure(
 
         Pos candidate{};
         if (!getStructurePos(
-                structure_id, kMinecraftVersion, seed,
+                structure_id, minecraft_version, seed,
                 static_cast<int>(region_x), static_cast<int>(region_z), &candidate))
             return false;
         if (squared_distance(candidate.x, candidate.z, center_x, center_z) >
@@ -192,6 +229,7 @@ bool find_structure(
 int32_t seedfinder_scan(
     uint64_t first_seed,
     uint32_t seed_count,
+    const char* minecraft_version_name,
     int32_t center_x,
     int32_t center_z,
     int32_t radius_blocks,
@@ -204,9 +242,11 @@ int32_t seedfinder_scan(
     uint32_t output_capacity,
     uint32_t* checked)
 {
+    const int minecraft_version = parse_minecraft_version(minecraft_version_name);
     if (checked)
         *checked = 0;
-    if (!checked || !output || seed_count == 0 || seed_count > kMaxBatchSize ||
+    if (minecraft_version == MC_UNDEF || !checked || !output ||
+        seed_count == 0 || seed_count > kMaxBatchSize ||
         radius_blocks < 1 || radius_blocks > kMaxRadiusBlocks ||
         biome_count < 0 || structure_count < 0 ||
         (biome_count > 0 && !biome_ids) ||
@@ -227,7 +267,7 @@ int32_t seedfinder_scan(
         configs.reserve(static_cast<size_t>(structure_count));
         for (int32_t index = 0; index < structure_count; ++index) {
             StructureConfig config{};
-            if (!getStructureConfig(structure_ids[index], kMinecraftVersion, &config) ||
+            if (!getStructureConfig(structure_ids[index], minecraft_version, &config) ||
                 config.regionSize <= 0) {
                 return -3;
             }
@@ -244,7 +284,7 @@ int32_t seedfinder_scan(
             if (!needs_dimension[index])
                 continue;
             generators[index] = std::make_unique<Generator>();
-            setupGenerator(generators[index].get(), kMinecraftVersion, 0);
+            setupGenerator(generators[index].get(), minecraft_version, 0);
         }
 
         int32_t biome_width = 0;
@@ -286,7 +326,8 @@ int32_t seedfinder_scan(
                 const int dimension = dimension_index(config.dim);
                 Pos position{};
                 if (!find_structure(
-                        structure_ids[index], config, seed, generators[dimension].get(),
+                        structure_ids[index], config, minecraft_version, seed,
+                        generators[dimension].get(),
                         center_x, center_z, radius_blocks, &position)) {
                     all_structures_found = false;
                     break;
@@ -323,20 +364,23 @@ int32_t seedfinder_scan(
 
 int32_t seedfinder_generate_biome_map(
     uint64_t seed,
+    const char* minecraft_version_name,
     int32_t center_x,
     int32_t center_z,
     int32_t radius_blocks,
     int32_t resolution,
     int32_t* biome_ids)
 {
+    const int minecraft_version = parse_minecraft_version(minecraft_version_name);
     if (!biome_ids || radius_blocks < 1 ||
         radius_blocks > kMaxRadiusBlocks ||
-        resolution < kMapResolutionMin || resolution > kMapResolutionMax)
+        resolution < kMapResolutionMin || resolution > kMapResolutionMax ||
+        minecraft_version == MC_UNDEF)
         return -1;
 
     try {
         Generator generator{};
-        setupGenerator(&generator, kMinecraftVersion, 0);
+        setupGenerator(&generator, minecraft_version, 0);
         applySeed(&generator, DIM_OVERWORLD, seed);
 
         const int32_t radius_cells = static_cast<int32_t>(
