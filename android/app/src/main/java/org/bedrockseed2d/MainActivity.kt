@@ -27,7 +27,12 @@ private data class StructureOption(
     val id: Int,
     val name: String,
     val glyph: String,
-    val minimumVersion: String = "1.0.0",
+    val minimumVersion: String = "1.18.0",
+)
+private data class BiomeOption(
+    val id: Int,
+    val name: String,
+    val minimumVersion: String = "1.18.0",
 )
 private data class StructurePoint(val id: Int, val name: String, val x: Int, val z: Int)
 private data class SeedResult(val seed: Long, val biome: Int, val structures: List<StructurePoint>)
@@ -61,12 +66,7 @@ class MainActivity : Activity() {
     ): IntArray
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val legacyVersions = listOf(
-        "1.0.0", "1.1.0", "1.2.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0",
-        "1.8.0", "1.9.0", "1.10.0", "1.11.0", "1.12.0", "1.13.0",
-        "1.14.0", "1.16.0", "1.17.0", "1.17.30",
-    )
-    private val modernVersions =
+    private val supportedVersions =
         listOf("1.18.0", "1.19.0", "1.20.0", "1.21.0", "1.21.50", "1.21.60")
     private val structures = listOf(
         StructureOption(1, "Templo del desierto", "D"),
@@ -74,41 +74,67 @@ class MainActivity : Activity() {
         StructureOption(3, "Cabaña del pantano", "H"),
         StructureOption(4, "Iglú", "I"),
         StructureOption(5, "Aldea", "V"),
-        StructureOption(6, "Ruinas oceánicas", "R", "1.4.0"),
-        StructureOption(7, "Naufragio", "S", "1.4.0"),
+        StructureOption(6, "Ruinas oceánicas", "R"),
+        StructureOption(7, "Naufragio", "S"),
         StructureOption(8, "Monumento oceánico", "M"),
-        StructureOption(9, "Mansión del bosque", "W", "1.1.0"),
-        StructureOption(10, "Puesto de saqueadores", "P", "1.11.0"),
-        StructureOption(11, "Portal en ruinas", "O", "1.16.0"),
-        StructureOption(12, "Portal en ruinas del Nether", "N", "1.16.0"),
+        StructureOption(9, "Mansión del bosque", "W"),
+        StructureOption(10, "Puesto de saqueadores", "P"),
+        StructureOption(11, "Portal en ruinas", "O"),
         StructureOption(13, "Ciudad antigua", "A", "1.19.0"),
-        StructureOption(14, "Tesoro enterrado", "$"),
-        StructureOption(15, "Mina", "Mi"),
-        StructureOption(16, "Barranco", "Rv", "1.2.0"),
-        StructureOption(17, "Lago de lava", "L", "1.18.0"),
-        StructureOption(19, "Pozo del desierto", "W", "1.13.0"),
-        StructureOption(20, "Geoda de amatista", "G", "1.17.0"),
         StructureOption(18, "Fortaleza", "F"),
         StructureOption(22, "Fortaleza del Nether", "N"),
-        StructureOption(23, "Bastión", "B", "1.16.0"),
+        StructureOption(23, "Bastión", "B"),
         StructureOption(24, "Ciudad del End", "E"),
         StructureOption(27, "Ruinas del sendero", "T", "1.20.0"),
         StructureOption(28, "Cámaras de prueba", "C", "1.21.0"),
-        StructureOption(30, "Fósil del Overworld (carbón)", "FC", "1.18.0"),
-        StructureOption(31, "Fósil del Overworld (diamante)", "FD", "1.18.0"),
-        StructureOption(32, "Fósil del Nether", "FN", "1.16.0"),
     )
     private val biomes = listOf(
-        Pair(1, "Llanuras"), Pair(2, "Desierto"), Pair(4, "Bosque"),
-        Pair(5, "Taiga"), Pair(12, "Llanuras nevadas"), Pair(21, "Jungla"),
-        Pair(35, "Sabana"), Pair(37, "Badlands"), Pair(185, "Arboleda de cerezos"),
+        BiomeOption(0, "Océano"),
+        BiomeOption(1, "Llanuras"),
+        BiomeOption(2, "Desierto"),
+        BiomeOption(3, "Colinas ventosas"),
+        BiomeOption(4, "Bosque"),
+        BiomeOption(5, "Taiga"),
+        BiomeOption(6, "Pantano"),
+        BiomeOption(7, "Río"),
+        BiomeOption(8, "Nether"),
+        BiomeOption(9, "El End"),
+        BiomeOption(12, "Llanuras nevadas"),
+        BiomeOption(14, "Campos de setas"),
+        BiomeOption(16, "Playa"),
+        BiomeOption(21, "Jungla"),
+        BiomeOption(23, "Jungla dispersa"),
+        BiomeOption(24, "Océano profundo"),
+        BiomeOption(27, "Bosque de abedules"),
+        BiomeOption(29, "Bosque oscuro"),
+        BiomeOption(35, "Sabana"),
+        BiomeOption(37, "Badlands"),
+        BiomeOption(44, "Océano cálido"),
+        BiomeOption(45, "Océano templado"),
+        BiomeOption(46, "Océano frío"),
+        BiomeOption(50, "Océano helado profundo"),
+        BiomeOption(170, "Valle de almas"),
+        BiomeOption(171, "Bosque carmesí"),
+        BiomeOption(172, "Bosque distorsionado"),
+        BiomeOption(173, "Deltas de basalto"),
+        BiomeOption(174, "Cuevas de estalactitas"),
+        BiomeOption(175, "Cuevas frondosas"),
+        BiomeOption(177, "Pradera"),
+        BiomeOption(178, "Arboleda"),
+        BiomeOption(179, "Laderas nevadas"),
+        BiomeOption(180, "Picos escarpados"),
+        BiomeOption(181, "Picos helados"),
+        BiomeOption(182, "Picos pedregosos"),
+        BiomeOption(183, "Oscuridad profunda", "1.19.0"),
+        BiomeOption(184, "Pantano de manglares", "1.19.0"),
+        BiomeOption(185, "Arboleda de cerezos", "1.20.0"),
+        BiomeOption(186, "Jardín pálido", "1.21.50"),
     )
     private val selectedStructures = linkedSetOf(5)
     private val selectedBiomes = linkedSetOf<Int>()
     private val results = mutableListOf<SeedResult>()
 
     private lateinit var root: LinearLayout
-    private lateinit var profileSpinner: Spinner
     private lateinit var versionSpinner: Spinner
     private lateinit var seedInput: EditText
     private lateinit var countInput: EditText
@@ -143,20 +169,9 @@ class MainActivity : Activity() {
         text("BedrockSeed2D", 25f, Color.WHITE, bold = true)
         text("Buscador local Bedrock · biomas y estructuras", 13f, 0xff9aaec3.toInt())
 
-        profileSpinner = Spinner(this)
-        profileSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            listOf("Perfil moderno · 1.18–1.21", "Perfil histórico · experimental"),
-        )
-        fieldLabel("Perfil del motor")
-        root.addView(profileSpinner)
         versionSpinner = Spinner(this)
         fieldLabel("Versión Bedrock")
         root.addView(versionSpinner)
-        profileSpinner.onItemSelectedListener = SimpleSelectionListener {
-            updateVersions()
-        }
         updateVersions()
         versionSpinner.onItemSelectedListener = SimpleSelectionListener {
             updateStructureAvailability()
@@ -198,7 +213,7 @@ class MainActivity : Activity() {
         root.addView(licensesButton)
 
         text(
-            "Las versiones históricas son experimentales. Las estructuras son candidatos del motor, " +
+            "Las estructuras son candidatos del motor, " +
                 "no garantizan bloques ni edificios interiores.",
             12f,
             0xff91a2b8.toInt(),
@@ -206,15 +221,14 @@ class MainActivity : Activity() {
     }
 
     private fun updateVersions() {
-        val versions = if (profileSpinner.selectedItemPosition == 1) legacyVersions else modernVersions
         val previous = versionSpinner.selectedItem?.toString()
         versionSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
-            versions,
+            supportedVersions,
         )
-        val selected = previous?.let(versions::indexOf)?.takeIf { it >= 0 }
-            ?: versions.lastIndex
+        val selected = previous?.let(supportedVersions::indexOf)?.takeIf { it >= 0 }
+            ?: supportedVersions.lastIndex
         versionSpinner.setSelection(selected)
     }
 
@@ -236,15 +250,16 @@ class MainActivity : Activity() {
     }
 
     private fun selectBiomes() {
-        val checked = biomes.map { selectedBiomes.contains(it.first) }.toBooleanArray()
+        val available = availableBiomes()
+        val checked = available.map { it.id in selectedBiomes }.toBooleanArray()
         AlertDialog.Builder(this)
             .setTitle("Biomas (coincide con cualquiera)")
             .setMultiChoiceItems(
-                biomes.map { it.second }.toTypedArray(),
+                available.map { it.name }.toTypedArray(),
                 checked,
             ) { _, index, value ->
-                if (value) selectedBiomes.add(biomes[index].first)
-                else selectedBiomes.remove(biomes[index].first)
+                if (value) selectedBiomes.add(available[index].id)
+                else selectedBiomes.remove(available[index].id)
                 updateBiomeLabel()
             }
             .setPositiveButton("Listo", null)
@@ -258,17 +273,27 @@ class MainActivity : Activity() {
 
     private fun availableStructures(): List<StructureOption> {
         val version = versionSpinner.selectedItem?.toString() ?: return emptyList()
-        val versions = legacyVersions + modernVersions
-        val versionIndex = versions.indexOf(version)
+        val versionIndex = supportedVersions.indexOf(version)
         return structures.filter { option ->
-            versionIndex >= versions.indexOf(option.minimumVersion)
+            versionIndex >= supportedVersions.indexOf(option.minimumVersion)
         }
     }
 
     private fun updateStructureAvailability() {
         val availableIds = availableStructures().mapTo(mutableSetOf()) { it.id }
         selectedStructures.retainAll(availableIds)
+        val availableBiomeIds = availableBiomes().mapTo(mutableSetOf()) { it.id }
+        selectedBiomes.retainAll(availableBiomeIds)
         updateStructureLabel()
+        updateBiomeLabel()
+    }
+
+    private fun availableBiomes(): List<BiomeOption> {
+        val version = versionSpinner.selectedItem?.toString() ?: return emptyList()
+        val versionIndex = supportedVersions.indexOf(version)
+        return biomes.filter { option ->
+            versionIndex >= supportedVersions.indexOf(option.minimumVersion)
+        }
     }
 
     private fun showLicenses() {
@@ -282,7 +307,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateBiomeLabel() {
-        val names = biomes.filter { it.first in selectedBiomes }.joinToString { it.second }
+        val names = biomes.filter { it.id in selectedBiomes }.joinToString { it.name }
         biomeButton.text = "Biomas: ${names.ifEmpty { "ninguno" }}"
     }
 
@@ -405,22 +430,22 @@ class MainActivity : Activity() {
             setBackgroundColor(0xff172235.toInt())
             root.addView(this)
         }
-
-        private fun parseSeed(text: String): Long {
-            val value = text.trim()
-            return try {
-                if (value.startsWith("-")) value.toLong()
-                else java.lang.Long.parseUnsignedLong(value)
-            } catch (error: NumberFormatException) {
-                throw IllegalArgumentException(
-                    "La seed debe ser un entero entre -2^63 y 2^64-1.",
-                    error,
-                )
-            }
-        }
-
-        private fun seedString(seed: Long): String = java.lang.Long.toUnsignedString(seed)
     }
+
+    private fun parseSeed(text: String): Long {
+        val value = text.trim()
+        return try {
+            if (value.startsWith("-")) value.toLong()
+            else java.lang.Long.parseUnsignedLong(value)
+        } catch (error: NumberFormatException) {
+            throw IllegalArgumentException(
+                "La seed debe ser un entero entre -2^63 y 2^64-1.",
+                error,
+            )
+        }
+    }
+
+    private fun seedString(seed: Long): String = java.lang.Long.toUnsignedString(seed)
 
     private fun fieldLabel(value: String) {
         text(value, 12f, 0xff9fb0c4.toInt()).setPadding(0, dp(10), 0, dp(3))
@@ -604,32 +629,47 @@ private class BiomeMapView(context: android.content.Context) : View(context) {
     }
 
     private fun biomeColor(id: Int): Int = when (id) {
-        0, 24 -> 0xff20579c.toInt()
+        0 -> 0xff20579c.toInt()
         1 -> 0xff72a94c.toInt()
         2 -> 0xffd6b96e.toInt()
-        3, 182 -> 0xff87948e.toInt()
-        4, 27, 29 -> 0xff337e42.toInt()
+        3 -> 0xff758b80.toInt()
+        4 -> 0xff337e42.toInt()
         5 -> 0xff547b43.toInt()
-        6, 184 -> 0xff386d4d.toInt()
+        6 -> 0xff386d4d.toInt()
         7 -> 0xff3983b8.toInt()
+        8 -> 0xff704841.toInt()
+        9 -> 0xff795e8f.toInt()
         12 -> 0xffd1d9df.toInt()
-        14 -> 0xff796188.toInt()
-        21, 23 -> 0xff24713d.toInt()
+        14 -> 0xffc27bad.toInt()
+        16 -> 0xffdec897.toInt()
+        21 -> 0xff24713d.toInt()
+        23 -> 0xff438648.toInt()
+        24 -> 0xff1c3f75.toInt()
+        27 -> 0xff739c66.toInt()
+        29 -> 0xff2a5737.toInt()
         35 -> 0xffa49d3f.toInt()
         37 -> 0xffb06032.toInt()
-        170 -> 0xff75533f.toInt()
+        44 -> 0xff40aea6.toInt()
+        45 -> 0xff4aa0ad.toInt()
+        46 -> 0xff4f7899.toInt()
+        50 -> 0xffb5cfdc.toInt()
+        170 -> 0xff69463d.toInt()
         171 -> 0xff972f3b.toInt()
-        172 -> 0xff1b6557.toInt()
-        173 -> 0xff5c5551.toInt()
-        175 -> 0xff398c63.toInt()
-        177 -> 0xff80aa63.toInt()
-        178 -> 0xff658756.toInt()
-        179, 181 -> 0xffabb8c0.toInt()
-        180 -> 0xff899897.toInt()
-        183 -> 0xff353d4c.toInt()
+        172 -> 0xff2d7268.toInt()
+        173 -> 0xff494849.toInt()
+        174 -> 0xff87755b.toInt()
+        175 -> 0xff54834a.toInt()
+        177 -> 0xff86b064.toInt()
+        178 -> 0xff5b936a.toInt()
+        179 -> 0xffbacfd8.toInt()
+        180 -> 0xff818b89.toInt()
+        181 -> 0xffd1e5eb.toInt()
+        182 -> 0xff8f9083.toInt()
+        183 -> 0xff403559.toInt()
+        184 -> 0xff4b7d53.toInt()
         185 -> 0xff977ca0.toInt()
-        186 -> 0xff405e47.toInt()
-        else -> 0xff85877c.toInt()
+        186 -> 0xffa0aea1.toInt()
+        else -> 0xff567a5b.toInt()
     }
 
     private fun structuresGlyph(id: Int): String = when (id) {

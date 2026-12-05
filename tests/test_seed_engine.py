@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from src.seed_engine import (
     BIOMES,
-    EngineError,
     MAX_BATCH_SIZE,
     MAX_SEED_COUNT,
+    SUPPORTED_VERSIONS,
     PROJECT_ROOT,
     UINT64_MASK,
     iter_seed_chunks,
@@ -45,13 +45,13 @@ class SearchInputTests(unittest.TestCase):
             [(UINT64_MASK - 1, 2), (0, 2), (2, 1)],
         )
 
-    def test_structure_options_respect_selected_bedrock_version(self):
-        self.assertFalse(structure_available_in_version(12, "1.14.0"))
-        self.assertTrue(structure_available_in_version(12, "1.16.0"))
-        self.assertFalse(structure_available_in_version(20, "1.16.0"))
-        self.assertTrue(structure_available_in_version(20, "1.17.0"))
+    def test_structure_availability_follows_selected_supported_version(self):
+        self.assertFalse(structure_available_in_version(13, "1.18.0"))
+        self.assertTrue(structure_available_in_version(13, "1.19.0"))
         self.assertFalse(structure_available_in_version(28, "1.20.0"))
         self.assertTrue(structure_available_in_version(28, "1.21.0"))
+        self.assertFalse(structure_available_in_version(5, "invalid"))
+        self.assertEqual(SUPPORTED_VERSIONS[-1], "1.21.60")
 
     def test_csv_export_keeps_all_results_and_structure_coordinates(self):
         output = StringIO()
@@ -166,22 +166,6 @@ class SearchInputTests(unittest.TestCase):
         self.assertGreater(result["origin_z"], 48 - 600)
 
     @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
-    def test_native_engine_accepts_legacy_and_modern_versions(self):
-        from src.seed_engine import SeedEngine
-
-        engine = SeedEngine()
-        legacy = engine.biome_map(
-            6666, 0, 0, 300, resolution=16, minecraft_version="1.17.30"
-        )
-        modern = engine.biome_map(
-            6666, 0, 0, 300, resolution=16, minecraft_version="1.21.60"
-        )
-        self.assertEqual(len(legacy["biomes"]), 16)
-        self.assertEqual(len(modern["biomes"]), 16)
-        with self.assertRaisesRegex(EngineError, "rechazó"):
-            engine.scan(1, 1, 0, 0, 100, (), (), 64, minecraft_version="26.0")
-
-    @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
     def test_native_scan_returns_every_selected_structure_for_seed(self):
         from src.seed_engine import SeedEngine
 
@@ -195,18 +179,25 @@ class SearchInputTests(unittest.TestCase):
         )
 
     @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
-    def test_native_engine_accepts_additional_supported_structure_types(self):
-        from src.seed_engine import MC_VERSION, SeedEngine
+    def test_native_scan_supports_biome_filters_without_structures(self):
+        from src.seed_engine import SeedEngine
 
-        engine = SeedEngine()
-        for structure_id in (12, 14, 15, 16, 17, 19, 20, 30, 31, 32):
-            with self.subTest(structure_id=structure_id):
-                engine.scan(
-                    1, 1, 0, 0, 1, (), (structure_id,), 64,
-                    minecraft_version=MC_VERSION,
-                )
-        with self.assertRaisesRegex(EngineError, "rechazó"):
-            engine.scan(1, 1, 0, 0, 1, (), (12,), 64, minecraft_version="1.14.0")
+        matches = SeedEngine().scan(
+            6666, 1, 0, 0, 300, tuple(BIOMES.values()), (), 64,
+            minecraft_version="1.18.0",
+        )
+        self.assertEqual(len(matches), 1)
+        self.assertIn(matches[0]["biome_id"], BIOMES.values())
+        self.assertEqual(matches[0]["structures"], [])
+
+    @unittest.skipUnless(NATIVE_LIBRARY.is_file(), "native library has not been built")
+    def test_native_biome_map_accepts_selected_game_version(self):
+        from src.seed_engine import SeedEngine
+
+        result = SeedEngine().biome_map(
+            6666, 0, 0, 300, resolution=16, minecraft_version="1.18.0"
+        )
+        self.assertEqual(len(result["biomes"]), 16)
 
 
 if __name__ == "__main__":

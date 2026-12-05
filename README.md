@@ -16,11 +16,6 @@ interactivo.
   candidato.
 - El filtro de biomas permite elegir el muestreo 1:16, 1:64 o 1:256. Un muestreo
   más fino puede detectar biomas pequeños, pero tarda más.
-- El selector ofrece perfiles históricos y modernos de cubiomes-bedrock. Las
-  versiones antiguas usan el mismo motor con sus reglas legacy experimentales;
-  no se promete precisión equivalente a las versiones recientes.
-- La lista incluye las estructuras y rasgos con posición estimable por el
-  motor; oculta los que no están disponibles en la versión seleccionada.
 - El mapa 2D muestra los biomas por color, leyenda y un marcador con nombre,
   coordenadas y distancia al centro. Permite arrastrar, acercar/alejar y
   consultar una celda; la cuadrícula se rasteriza una vez por mapa.
@@ -67,22 +62,6 @@ ISCC.exe /DClassicWizard=1 installer.iss
 Se generan el instalador moderno `BedrockSeed3D-Setup.exe` y el clásico
 `BedrockSeed3D-Classic-Setup.exe`.
 
-### Android
-
-La app Android usa Kotlin y el motor Bedrock nativo mediante JNI. Construye un
-APK de depuración instalable (firmado con la clave debug local):
-
-```bash
-cd android
-gradle :app:assembleDebug
-```
-
-Requiere JDK 17, Android SDK 35, NDK 27.2 y CMake 3.22.1. El APK limita cada
-búsqueda a 100.000 seeds para ajustarse a memoria y batería móviles. La release
-adjunta `app-debug.apk` para instalación manual; no es una publicación de
-Google Play. La app muestra la licencia MIT y los avisos de cubiomes desde
-"Licencias y avisos".
-
 En Ubuntu 24.04 amd64, instala CMake, GCC, `dpkg-dev` y los paquetes
 Qt/WebEngine indicados en el workflow. Luego ejecuta:
 
@@ -96,10 +75,51 @@ pyinstaller --noconfirm --clean build.spec
 bash tools/build_linux_deb.sh
 ```
 
-El paquete resultante es `dist/bedrockseed3d_2.3.0_amd64.deb`. El workflow
+El paquete resultante es `dist/bedrockseed3d_2.4.0_amd64.deb`. El workflow
 `Build application releases` construye Windows, Linux y Android en runners
-separados y adjunta los dos instaladores `.exe`, el `.deb` y el APK a la release
-al publicar un tag `v*`.
+separados y publica los instaladores y el APK al etiquetar una versión `v*`.
+
+## APK Android nativo
+
+La app Android usa Kotlin y JNI; el APK se compila con Gradle y no necesita
+Unity. Para compilar localmente se requieren JDK 17, Android SDK 35, NDK
+27.2.12479018 y CMake 3.22.1:
+
+```bash
+git submodule update --init --recursive
+cd android
+gradle --no-daemon :app:assembleDebug
+```
+
+El APK instalable queda en `android/app/build/outputs/apk/debug/app-debug.apk`.
+La release lo adjunta como `BedrockSeed2D-Android-v2.4.0.apk`; es una build
+debug firmada para instalación manual, no una publicación de Google Play. La
+app limita las búsquedas a 100.000 seeds y usa las versiones Bedrock modernas
+que acepta el motor nativo.
+
+## Proyecto Unity opcional
+
+El proyecto Unity alternativo está en `unity/`; no se usa para compilar ni
+publicar el APK Android de esta release. Usa el mismo submódulo
+`lib/cubiomes` e incluye filtros y mapa 2D.
+
+Requisitos: Unity `2022.3.62f1` con Android Build Support, Android SDK/NDK,
+OpenJDK y CMake. En Linux, configura `ANDROID_NDK_HOME` o `ANDROID_NDK_ROOT` y
+ejecuta:
+
+```bash
+git submodule update --init --recursive
+bash tools/build_unity_android_plugin.sh
+```
+
+Abre la carpeta `unity/` en Unity y ejecuta **BedrockSeed2D → Build Android
+APK**. El script crea la escena de entrada y genera `unity/Build/BedrockSeed2D.apk`
+para ARM64. También puede compilarse en modo batch:
+
+```bash
+Unity -batchmode -quit -projectPath unity \
+  -executeMethod BedrockSeed2D.Editor.BuildAndroid
+```
 
 ## Límites
 
@@ -112,5 +132,4 @@ representa biomas del Overworld.
 
 Los términos y atribuciones de `cubiomes-bedrock` se incluyen en
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y en cada paquete. El código
-original está bajo [MIT](LICENSE); los componentes de terceros conservan sus
-licencias y avisos.
+del proyecto está bajo [MIT](LICENSE).

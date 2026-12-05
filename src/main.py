@@ -6,7 +6,7 @@ import sys
 from threading import Event
 from typing import Any
 
-from PySide6.QtCore import QSignalBlocker, QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -39,9 +39,8 @@ from src.paths import resource_path
 from src.seed_engine import (
     BIOMES,
     BIOME_NAMES,
-    LEGACY_VERSIONS,
     MC_VERSION,
-    MODERN_VERSIONS,
+    SUPPORTED_VERSIONS,
     STRUCTURES,
     STRUCTURE_NAMES,
     structure_available_in_version,
@@ -108,23 +107,13 @@ STRUCTURE_LABELS_ES = {
     "Woodland Mansion": "Mansión del bosque",
     "Pillager Outpost": "Puesto de saqueadores",
     "Ruined Portal": "Portal en ruinas",
-    "Nether Ruined Portal": "Portal en ruinas del Nether",
     "Ancient City": "Ciudad antigua",
-    "Buried Treasure": "Tesoro enterrado",
-    "Mineshaft": "Mina",
-    "Ravine": "Barranco",
-    "Lava Lake": "Lago de lava",
     "Stronghold": "Fortaleza",
-    "Desert Well": "Pozo del desierto",
-    "Amethyst Geode": "Geoda de amatista",
     "Nether Fortress": "Fortaleza del Nether",
     "Bastion": "Bastión",
     "End City": "Ciudad del End",
     "Trail Ruins": "Ruinas del sendero",
     "Trial Chambers": "Cámaras de prueba",
-    "Overworld Fossil (Coal)": "Fósil del Overworld (carbón)",
-    "Overworld Fossil (Diamond)": "Fósil del Overworld (diamante)",
-    "Nether Fossil": "Fósil del Nether",
 }
 
 
@@ -345,17 +334,11 @@ class SeedExplorer(QMainWindow):
             self.scale_combo.addItem(f"1:{scale} bloques", scale)
         self.scale_combo.setCurrentIndex(1)
         form.addRow("Detalle del filtro", self.scale_combo)
-        self.profile_combo = QComboBox()
-        self.profile_combo.addItem("Moderno · 1.18–1.21", "modern")
-        self.profile_combo.addItem("Histórico · experimental", "legacy")
-        self.profile_combo.currentIndexChanged.connect(self._populate_versions)
-        form.addRow("Perfil", self.profile_combo)
         self.version_combo = QComboBox()
-        self.version_combo.currentIndexChanged.connect(
-            self._sync_structure_availability
-        )
-        form.addRow("Versión Bedrock", self.version_combo)
-        self._populate_versions()
+        for version in SUPPORTED_VERSIONS:
+            self.version_combo.addItem(f"Bedrock {version}", version)
+        self.version_combo.setCurrentIndex(SUPPORTED_VERSIONS.index(MC_VERSION))
+        form.addRow("Versión del juego", self.version_combo)
         search_card.layout().addLayout(form)
         layout.addWidget(search_card)
 
@@ -369,6 +352,9 @@ class SeedExplorer(QMainWindow):
         self.structure_list = self._make_list(STRUCTURES, STRUCTURE_LABELS_ES)
         self.structure_list.setMinimumHeight(140)
         self.structure_list.item(4).setSelected(True)
+        self.version_combo.currentIndexChanged.connect(
+            self._sync_structure_availability
+        )
         self._sync_structure_availability()
         structure_card.layout().addWidget(self.structure_list)
         layout.addWidget(structure_card, 1)
@@ -433,31 +419,27 @@ class SeedExplorer(QMainWindow):
     @staticmethod
     def _structure_icon(structure_id: int) -> QIcon:
         glyphs = {
-            1: "D", 2: "J", 3: "H", 4: "I", 5: "V", 6: "R",
-            7: "S", 8: "M", 9: "W", 10: "P", 11: "O", 12: "N",
-            13: "A", 14: "$", 15: "Mi", 16: "Rv", 17: "L",
-            19: "W", 20: "G",
-            18: "F", 22: "N", 23: "B", 24: "E", 27: "T", 28: "C",
-            30: "FC", 31: "FD", 32: "FN",
+            1: "PY", 2: "JT", 3: "SH", 4: "IG", 5: "V",
+            6: "OR", 7: "S", 8: "OM", 9: "M", 10: "PO",
+            11: "RP", 13: "AC", 18: "F", 22: "NF", 23: "B",
+            24: "EC", 27: "TR", 28: "TC",
         }
         colors = (
             "#d6b96e", "#6dbb75", "#668b76", "#d9e3ed", "#71c78a",
             "#47a8c8", "#668aab", "#53b6bc", "#a58b6f", "#e58b50",
             "#cb7956", "#9d81bb", "#b9a184", "#b85151", "#c18a4d",
-            "#8e79ba", "#9c876b", "#d4a948", "#9c725e", "#d3ad52",
-            "#84946b", "#bd7448", "#cfaf4b", "#9e87bc", "#e0b968",
-            "#aa9782", "#d3ba7a", "#b5846c", "#8d7868", "#d8c0a0",
-            "#b7806d", "#8c6881",
+            "#8e79ba", "#9c876b", "#d4a948",
         )
-        pixmap = QPixmap(24, 24)
+        pixmap = QPixmap(28, 28)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#102033"), 1))
-        painter.setBrush(QColor(colors[structure_id % len(colors)]))
-        painter.drawEllipse(1, 1, 22, 22)
-        painter.setPen(QColor("#ffffff"))
-        painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+        color = QColor(colors[structure_id % len(colors)])
+        painter.setPen(QPen(QColor("#101a28"), 1))
+        painter.setBrush(color)
+        painter.drawRoundedRect(2, 2, 24, 24, 7, 7)
+        painter.setPen(QColor("#102033"))
+        painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
         painter.drawText(
             pixmap.rect(),
             Qt.AlignmentFlag.AlignCenter,
@@ -466,37 +448,13 @@ class SeedExplorer(QMainWindow):
         painter.end()
         return QIcon(pixmap)
 
-    def _populate_versions(self) -> None:
-        if not hasattr(self, "version_combo"):
-            return
-        is_legacy = self.profile_combo.currentData() == "legacy"
-        versions = LEGACY_VERSIONS if is_legacy else MODERN_VERSIONS
-        previous = self.version_combo.currentData()
-        with QSignalBlocker(self.version_combo):
-            self.version_combo.clear()
-            for version in versions:
-                self.version_combo.addItem(version, version)
-            if previous in versions:
-                self.version_combo.setCurrentIndex(versions.index(previous))
-            elif is_legacy:
-                self.version_combo.setCurrentIndex(len(versions) - 1)
-            elif MC_VERSION in versions:
-                self.version_combo.setCurrentIndex(versions.index(MC_VERSION))
-        self._sync_structure_availability()
-        self.version_combo.setToolTip(
-            "Perfil histórico: reglas antiguas del mismo motor; experimental y con menor precisión."
-            if is_legacy
-            else "Perfil actual del motor cubiomes-bedrock."
-        )
-
     def _sync_structure_availability(self) -> None:
-        if not hasattr(self, "structure_list") or not hasattr(self, "version_combo"):
-            return
-        version = str(self.version_combo.currentData() or "")
+        version = str(self.version_combo.currentData())
         for index in range(self.structure_list.count()):
             item = self.structure_list.item(index)
-            structure_id = int(item.data(Qt.ItemDataRole.UserRole))
-            available = structure_available_in_version(structure_id, version)
+            available = structure_available_in_version(
+                int(item.data(Qt.ItemDataRole.UserRole)), version
+            )
             item.setHidden(not available)
             if not available:
                 item.setSelected(False)

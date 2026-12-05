@@ -10,6 +10,12 @@ __pycache__/
 /android/build/
 /android/app/build/
 *.spec.bak
+/unity/Library/
+/unity/Temp/
+/unity/Obj/
+/unity/Build/
+/unity/UserSettings/
+/unity/Assets/Plugins/Android/arm64-v8a/*.so
 /lib/libcubiomes.dll
 /lib/libcubiomes.so
 /lib/libcubiomes.dylib

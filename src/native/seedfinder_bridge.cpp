@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -12,6 +11,7 @@
 #endif
 #include "finders.h"
 #undef _Thread_local
+#include "util.h"
 
 namespace {
 
@@ -24,36 +24,18 @@ int parse_minecraft_version(const char* version)
 {
     if (!version)
         return MC_UNDEF;
-    constexpr std::array versions{
-        std::pair{"1.0.0", MC_1_0},
-        std::pair{"1.1.0", MC_1_1},
-        std::pair{"1.2.0", MC_1_2},
-        std::pair{"1.4.0", MC_1_4},
-        std::pair{"1.5.0", MC_1_5},
-        std::pair{"1.6.0", MC_1_6},
-        std::pair{"1.7.0", MC_1_7},
-        std::pair{"1.8.0", MC_1_8},
-        std::pair{"1.9.0", MC_1_9},
-        std::pair{"1.10.0", MC_1_10},
-        std::pair{"1.11.0", MC_1_11},
-        std::pair{"1.12.0", MC_1_12},
-        std::pair{"1.13.0", MC_1_13},
-        std::pair{"1.14.0", MC_1_14},
-        std::pair{"1.16.0", MC_1_16},
-        std::pair{"1.17.0", MC_1_17},
-        std::pair{"1.17.30", MC_1_17_30},
-        std::pair{"1.18.0", MC_1_18},
-        std::pair{"1.19.0", MC_1_19},
-        std::pair{"1.20.0", MC_1_20},
-        std::pair{"1.21.0", MC_1_21},
-        std::pair{"1.21.50", MC_1_21_50},
-        std::pair{"1.21.60", MC_1_21_60},
-    };
-    for (const auto& [name, mc] : versions) {
-        if (std::strcmp(version, name) == 0)
-            return mc;
+    const int mc = str2mc(version);
+    switch (mc) {
+    case MC_1_18:
+    case MC_1_19:
+    case MC_1_20:
+    case MC_1_21:
+    case MC_1_21_50:
+    case MC_1_21_60:
+        return mc;
+    default:
+        return MC_UNDEF;
     }
-    return MC_UNDEF;
 }
 
 int64_t floor_div(int64_t value, int64_t divisor)

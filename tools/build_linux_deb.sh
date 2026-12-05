@@ -14,8 +14,6 @@ fi
 
 rm -rf "$APP_ROOT"
 install -Dm755 "$ROOT/dist/BedrockSeed3D" "$APP_DIR/BedrockSeed3D"
-install -Dm644 "$ROOT/LICENSE" \
-  "$APP_ROOT/usr/share/doc/bedrockseed3d/LICENSE"
 install -Dm644 "$ROOT/THIRD_PARTY_NOTICES.md" \
   "$APP_ROOT/usr/share/doc/bedrockseed3d/copyright"
 install -Dm644 "$ROOT/assets/bedrockseed3d.svg" \
@@ -27,5 +25,5 @@ chmod 755 "$APP_ROOT/DEBIAN"
 
 mkdir -p "$ROOT/dist"
 dpkg-deb --build --root-owner-group "$APP_ROOT" \
-  "$ROOT/dist/bedrockseed3d_2.3.0_amd64.deb"
-echo "Created dist/bedrockseed3d_2.3.0_amd64.deb"
+  "$ROOT/dist/bedrockseed3d_2.4.0_amd64.deb"
+echo "Created dist/bedrockseed3d_2.4.0_amd64.deb"
