@@ -20,6 +20,14 @@ int main()
         return 1;
     }
 
+    const int32_t outside_matches = seedfinder_scan(
+        6666, 1, 0, 0, 100, 64, nullptr, 0, &village_id, 1,
+        result, 1, &checked);
+    if (outside_matches != 0 || checked != 1) {
+        std::cerr << "Native structure radius filter failed\n";
+        return 1;
+    }
+
     constexpr int resolution = 16;
     std::vector<int32_t> biomes(resolution * resolution);
     if (seedfinder_generate_biome_map(

@@ -126,22 +126,62 @@ bool find_structure(
     const int64_t min_region_z = floor_div(min_chunk_z, config.regionSize);
     const int64_t max_region_z = floor_div(max_chunk_z, config.regionSize);
     const int64_t radius_squared = static_cast<int64_t>(radius) * radius;
-    for (int64_t region_x = min_region_x; region_x <= max_region_x; ++region_x) {
-        for (int64_t region_z = min_region_z; region_z <= max_region_z; ++region_z) {
-            Pos candidate{};
-            if (!getStructurePos(
-                    structure_id, kMinecraftVersion, seed,
-                    static_cast<int>(region_x), static_cast<int>(region_z), &candidate))
-                continue;
-            const int64_t distance = squared_distance(
-                candidate.x, candidate.z, center_x, center_z);
-            if (distance > radius_squared)
-                continue;
-            if (!isViableStructurePos(
-                    structure_id, generator, candidate.x, candidate.z, 0))
-                continue;
-            *found = candidate;
-            return true;
+    const int64_t center_region_x = floor_div(
+        floor_div(center_x, 16), config.regionSize);
+    const int64_t center_region_z = floor_div(
+        floor_div(center_z, 16), config.regionSize);
+    const int64_t max_ring = std::max({
+        center_region_x - min_region_x,
+        max_region_x - center_region_x,
+        center_region_z - min_region_z,
+        max_region_z - center_region_z,
+    });
+    const int64_t region_width = static_cast<int64_t>(config.regionSize) * 16;
+    const auto test_region = [&](int64_t region_x, int64_t region_z) {
+        if (region_x < min_region_x || region_x > max_region_x ||
+            region_z < min_region_z || region_z > max_region_z)
+            return false;
+
+        const int64_t x_begin = region_x * region_width;
+        const int64_t z_begin = region_z * region_width;
+        const int64_t dx = center_x < x_begin ? x_begin - center_x
+            : center_x >= x_begin + region_width
+                ? center_x - (x_begin + region_width - 1) : 0;
+        const int64_t dz = center_z < z_begin ? z_begin - center_z
+            : center_z >= z_begin + region_width
+                ? center_z - (z_begin + region_width - 1) : 0;
+        if (dx * dx + dz * dz > radius_squared)
+            return false;
+
+        Pos candidate{};
+        if (!getStructurePos(
+                structure_id, kMinecraftVersion, seed,
+                static_cast<int>(region_x), static_cast<int>(region_z), &candidate))
+            return false;
+        if (squared_distance(candidate.x, candidate.z, center_x, center_z) >
+                radius_squared ||
+            !isViableStructurePos(
+                structure_id, generator, candidate.x, candidate.z, 0))
+            return false;
+        *found = candidate;
+        return true;
+    };
+
+    for (int64_t ring = 0; ring <= max_ring; ++ring) {
+        if (ring == 0) {
+            if (test_region(center_region_x, center_region_z))
+                return true;
+            continue;
+        }
+        for (int64_t offset = -ring; offset <= ring; ++offset) {
+            if (test_region(center_region_x + offset, center_region_z - ring) ||
+                test_region(center_region_x + offset, center_region_z + ring))
+                return true;
+        }
+        for (int64_t offset = -ring + 1; offset < ring; ++offset) {
+            if (test_region(center_region_x - ring, center_region_z + offset) ||
+                test_region(center_region_x + ring, center_region_z + offset))
+                return true;
         }
     }
     return false;

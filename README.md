@@ -12,12 +12,16 @@ interactivo.
   seleccionadas deben aparecer **todas** dentro del radio.
 - El filtro de biomas permite elegir el muestreo 1:16, 1:64 o 1:256. Un muestreo
   más fino puede detectar biomas pequeños, pero tarda más.
-- El mapa 2D muestra los biomas por color, leyenda, coordenadas y la estructura
-  encontrada. Permite arrastrar, acercar/alejar y consultar una celda.
+- El mapa 2D muestra los biomas por color, leyenda y un marcador con nombre,
+  coordenadas y distancia al centro. Permite arrastrar, acercar/alejar y
+  consultar una celda; la cuadrícula se rasteriza una vez por mapa.
+- La búsqueda de estructuras recorre primero las regiones próximas al centro y
+  omite regiones fuera del radio antes de comprobar candidatos.
 - La búsqueda se puede detener tras completar los lotes nativos activos y los
   resultados, incluso parciales, se pueden exportar a CSV.
-- Las coordenadas de estructuras son intentos viables según cubiomes; no son una
-  simulación de bloques ni garantizan edificios interiores concretos.
+- Las coordenadas de estructuras son candidatos viables según cubiomes. El
+  recorrido desde el centro tiende a encontrar candidatos cercanos, pero no
+  garantiza el más cercano ni simula bloques o interiores de edificios.
 
 La versión objetivo es Bedrock 1.21.60. El resultado debe verificarse en el
 juego, especialmente para estructuras cuya generación depende de terreno o de
@@ -67,7 +71,7 @@ pyinstaller --noconfirm --clean build.spec
 bash tools/build_linux_deb.sh
 ```
 
-El paquete resultante es `dist/bedrockseed3d_2.1.0_amd64.deb`. El workflow
+El paquete resultante es `dist/bedrockseed3d_2.1.1_amd64.deb`. El workflow
 `Build desktop releases` construye Windows y Linux en runners separados y
 adjunta los dos instaladores `.exe` y el paquete `.deb` a la release al publicar
 un tag `v*`.

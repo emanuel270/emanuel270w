@@ -150,6 +150,7 @@ class SeedExplorer(QMainWindow):
         self.results: list[dict] = []
         self.worker: SearchWorker | None = None
         self.engine: SeedEngine | None = None
+        self.search_context: tuple[int, int, int] | None = None
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -448,6 +449,7 @@ class SeedExplorer(QMainWindow):
             return
 
         self.results = []
+        self.search_context = (center_x, center_z, radius)
         self.results_table.setRowCount(0)
         self.export_button.setEnabled(False)
         self.progress_bar.setRange(0, count)
@@ -538,9 +540,9 @@ class SeedExplorer(QMainWindow):
         try:
             if self.engine is None:
                 self.engine = SeedEngine()
-            radius = int(self.radius_input.text())
-            center_x = int(self.center_x_input.text())
-            center_z = int(self.center_z_input.text())
+            if self.search_context is None:
+                raise ValueError("No hay parámetros guardados para mostrar el mapa.")
+            center_x, center_z, radius = self.search_context
             biome_map = self.engine.biome_map(
                 result["seed"], center_x, center_z, radius
             )
@@ -549,6 +551,9 @@ class SeedExplorer(QMainWindow):
                 marker = {
                     "x": result["structure_x"],
                     "z": result["structure_z"],
+                    "name": STRUCTURE_LABELS_ES.get(
+                        STRUCTURE_NAMES.get(result["structure_id"], ""), "Estructura"
+                    ),
                 }
             self.viewer.set_map(
                 result["seed"], biome_map, center_x, center_z, radius, marker
