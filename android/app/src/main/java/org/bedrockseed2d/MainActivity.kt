@@ -150,7 +150,16 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        System.loadLibrary("seedfinder_android")
+        try {
+            System.loadLibrary("seedfinder_android")
+        } catch (error: UnsatisfiedLinkError) {
+            AlertDialog.Builder(this)
+                .setTitle("No se pudo iniciar el motor nativo")
+                .setMessage(error.message ?: "Android no pudo cargar las bibliotecas de la aplicación.")
+                .setPositiveButton("Cerrar", null)
+                .show()
+            return
+        }
         window.statusBarColor = Color.rgb(13, 20, 33)
         window.navigationBarColor = Color.rgb(13, 20, 33)
         buildUi()
@@ -479,11 +488,6 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object {
-        init {
-            System.loadLibrary("seedfinder_android")
-        }
-    }
 }
 
 private class SimpleSelectionListener(private val selected: () -> Unit) :
