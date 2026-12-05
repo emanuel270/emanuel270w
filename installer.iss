@@ -1,5 +1,13 @@
 #define AppName "BedrockSeed3D"
-#define AppVersion "1.3.0-beta.1"
+#define AppVersion "2.0.0"
+
+#ifdef ClassicWizard
+#define InstallerWizardStyle "classic"
+#define InstallerOutputName "BedrockSeed3D-Classic-Setup"
+#else
+#define InstallerWizardStyle "modern"
+#define InstallerOutputName "BedrockSeed3D-Setup"
+#endif
 
 [Setup]
 AppId={{B1A85C10-DC31-4F62-A6F1-9CE79EA3A512}
@@ -10,10 +18,10 @@ DefaultGroupName={#AppName}
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=dist
-OutputBaseFilename=BedrockSeed3D-Setup
+OutputBaseFilename={#InstallerOutputName}
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle={#InstallerWizardStyle}
 UninstallDisplayName={#AppName}
 
 [Languages]

@@ -20,6 +20,15 @@ constexpr uint32_t kMaxBatchSize = 10000;
 constexpr int32_t kMaxRadiusBlocks = 4096;
 constexpr int32_t kMapResolutionMin = 16;
 constexpr int32_t kMapResolutionMax = 256;
+constexpr uint64_t kVillageBiomes =
+    (1ULL << plains) |
+    (1ULL << savanna) |
+    (1ULL << desert) |
+    (1ULL << taiga) |
+    (1ULL << snowy_plains);
+constexpr uint64_t kVillageMutatedBiomes =
+    (1ULL << (meadow - 128)) |
+    (1ULL << (sunflower_plains - 128));
 
 int64_t floor_div(int64_t value, int64_t divisor)
 {
@@ -104,6 +113,36 @@ bool matches_biome(
     return false;
 }
 
+bool is_viable_village(
+    Generator* generator, int32_t block_x, int32_t block_z, std::vector<int>& cache)
+{
+    const int32_t min_x = static_cast<int32_t>(
+        floor_div(static_cast<int64_t>(block_x) - 2, 4));
+    const int32_t max_x = static_cast<int32_t>(
+        floor_div(static_cast<int64_t>(block_x) + 2, 4));
+    const int32_t min_z = static_cast<int32_t>(
+        floor_div(static_cast<int64_t>(block_z) - 2, 4));
+    const int32_t max_z = static_cast<int32_t>(
+        floor_div(static_cast<int64_t>(block_z) + 2, 4));
+    const int32_t width = max_x - min_x + 1;
+    const int32_t height = max_z - min_z + 1;
+    constexpr int32_t biome_y = 79;
+    const Range range{4, min_x, min_z, width, height, biome_y, 1};
+    cache.resize(static_cast<size_t>(width) * height);
+    if (genBiomes(generator, cache.data(), range) != 0)
+        return false;
+
+    for (const int biome : cache) {
+        const bool valid = (biome >= 0 && biome < 64 &&
+            (kVillageBiomes & (1ULL << biome)) != 0) ||
+            (biome >= 128 && biome < 256 &&
+                (kVillageMutatedBiomes & (1ULL << (biome - 128))) != 0);
+        if (!valid)
+            return false;
+    }
+    return true;
+}
+
 bool find_structure(
     int32_t structure_id,
     const StructureConfig& config,
@@ -112,6 +151,7 @@ bool find_structure(
     int32_t center_x,
     int32_t center_z,
     int32_t radius,
+    std::vector<int>& biome_cache,
     Pos* found)
 {
     const int64_t min_chunk_x = floor_div(
@@ -138,8 +178,11 @@ bool find_structure(
                 candidate.x, candidate.z, center_x, center_z);
             if (distance > radius_squared)
                 continue;
-            if (!isViableStructurePos(
-                    structure_id, generator, candidate.x, candidate.z, 0))
+            const bool viable = structure_id == Village
+                ? is_viable_village(generator, candidate.x, candidate.z, biome_cache)
+                : isViableStructurePos(
+                    structure_id, generator, candidate.x, candidate.z, 0);
+            if (!viable)
                 continue;
             *found = candidate;
             return true;
@@ -246,7 +289,7 @@ int32_t seedfinder_scan(
                 Pos position{};
                 if (!find_structure(
                         structure_ids[index], config, seed, generators[dimension].get(),
-                        center_x, center_z, radius_blocks, &position)) {
+                        center_x, center_z, radius_blocks, biome_cache, &position)) {
                     all_structures_found = false;
                     break;
                 }

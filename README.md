@@ -39,7 +39,7 @@ La primera compilación requiere que el submódulo `lib/cubiomes` esté iniciali
 git submodule update --init --recursive
 ```
 
-## Crear el instalador Windows
+## Crear los instaladores Windows
 
 El instalador se compila en Windows 10/11 con Python 3.11, CMake, un compilador
 MSVC y Inno Setup 6:
@@ -51,13 +51,15 @@ cmake --build build/native --config Release
 ctest --test-dir build/native -C Release --output-on-failure
 pyinstaller --noconfirm --clean build.spec
 ISCC.exe installer.iss
+ISCC.exe /DClassicWizard=1 installer.iss
 ```
 
 El binding C/C++ se genera como `lib/libcubiomes.dll` en Windows (`.so` en
-Linux). El resultado es `dist/BedrockSeed3D-Setup.exe`; contiene la aplicación
-PyInstaller y los avisos de licencia. El workflow de GitHub Actions realiza
-estos pasos en `windows-latest`; al compilar un tag `v*`, publica el instalador
-como activo de una GitHub Release. El ejecutable portable intermedio es
+Linux). Se crean dos instaladores: `dist/BedrockSeed3D-Setup.exe` con el
+asistente moderno y `dist/BedrockSeed3D-Classic-Setup.exe` con el asistente
+clásico. Ambos instalan la app PyInstaller y los avisos de licencia. El workflow
+de GitHub Actions compila ambos en `windows-latest` y, al compilar un tag `v*`,
+los publica como activos de la release. El ejecutable portable intermedio es
 `dist/BedrockSeed3D.exe`.
 
 ## Límites
